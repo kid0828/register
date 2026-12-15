@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>출결체크</title>
+<!--SEARCH-->
+<base target="_top">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1d2126;--sub:#5b636c;--line:#d9dce0;--board:#eceef0;--ok:#8fdc9f;--okink:#0c3d1b;--no:#e02b2b;--dark:#23282e}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--board);color:var(--ink);font:16px/1.5 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-x:clip;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:8px 16px;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--dark);border-color:var(--dark);color:#fff;font-weight:700}
+button.red{background:var(--no);border-color:var(--no);color:#fff;font-weight:700}
+button.text{border:0;background:none;text-decoration:underline;padding-inline:8px}
+:focus-visible{outline:3px solid #2b6ee0;outline-offset:2px}
+input:not([type=checkbox]):not([type=radio]),textarea{width:100%;min-height:44px;border:1px solid #aab0b7;border-radius:8px;background:#fff;padding:9px 12px}
+h2{font-size:22px;line-height:1.3;margin:0}h3{font-size:17px;margin:0}p{margin:0}
+.wrap{max-width:1180px;margin:auto;padding-inline:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sub{color:var(--sub);font-size:14px}
+label.check{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:14px}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--dark);flex:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!--DEMO-->
+<style>
+header{background:var(--dark);color:#fff}
+header .wrap{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;padding-block:8px}
+header h1{font-size:20px;font-weight:900;margin:0}
+#who{margin-left:auto;font-size:13px;color:#cfd4da;overflow:hidden;text-overflow:ellipsis}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;color:#cfd4da;border-radius:8px;padding-inline:12px}
+nav button[aria-current=page]{background:#fff;color:var(--ink);font-weight:700}
+@media(max-width:560px){#who{order:2}nav{order:3;width:100%}nav button{flex:1}}
+</style>
+<header><div class="wrap"><h1>출결체크</h1>
+<nav id="nav"><button data-v="check">출결</button><button data-v="students">학생 등록</button><button data-v="settings">설정</button></nav>
+<span id="who"></span></div></header>
+
+<main id="check" class="wrap" hidden>
+<style>
+#check{padding-block:14px 120px}
+.pick{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin}
+.pick button{flex:none;line-height:1.2;padding:8px 14px}
+.pick button[aria-pressed=true]{background:var(--dark);border-color:var(--dark);color:#fff;font-weight:700}
+.pick small{display:block;font-size:13px;font-weight:400;opacity:.8}
+#date{width:auto}
+#tally{display:flex;align-items:baseline;gap:6px 18px;flex-wrap:wrap;margin:14px 0 4px}
+#tally b{font-size:32px;font-weight:900;line-height:1.1}#tally .n b{color:var(--no)}#tally .y b{color:#17742f}
+#notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px;margin-top:14px}
+.note{position:relative;aspect-ratio:1;border:0;border-radius:2px 2px 18px 2px;padding:10px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--ok);color:var(--okink);box-shadow:0 1px 1px #0002,0 6px 8px -4px #0005;transition:transform .12s,background .12s;touch-action:manipulation;overflow-wrap:anywhere}
+.note:nth-child(3n){transform:rotate(-1.2deg)}.note:nth-child(4n+1){transform:rotate(1deg)}
+.note::after{content:"";position:absolute;right:0;bottom:0;width:18px;height:18px;background:linear-gradient(135deg,#0003,#fff6 45%);border-radius:2px 0 18px 0}
+.note i{font-style:normal;font-size:13px;opacity:.85}.note strong{font-size:20px;font-weight:700;line-height:1.2}.note em{font-style:normal;font-size:14px;font-weight:700}
+.note.no{background:var(--no);color:#fff}.note.no i{opacity:1}.note.no em{background:#fff;color:#b01212;border-radius:4px;padding:0 8px}
+.note:active{transform:scale(.95)}
+.empty{grid-column:1/-1;background:#fff;border-radius:10px;padding:28px 20px;text-align:center}
+#bar{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--line);z-index:5}
+#bar .wrap{display:flex;gap:10px;align-items:center;padding-block:10px;flex-wrap:wrap}#state{flex:1 1 170px;font-size:14px}#bar button{flex:0 1 auto}
+@media(max-width:480px){#notes{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px}.note strong{font-size:18px}#bar button{flex:1}#state{flex-basis:100%}}
+</style>
+<div class="row"><label class="sub" for="date">날짜</label><input type="date" id="date"><button id="reload">새로고침</button></div>
+<div class="pick" id="periods" aria-label="교시"></div>
+<div class="pick" id="classes" aria-label="반"></div>
+<div id="tally" aria-live="polite"></div>
+<p class="sub" id="hint"></p>
+<div id="notes"></div>
+<div id="bar"><div class="wrap"><span id="state"></span><button id="again" hidden>미출석자 문자</button><button id="done" class="red"></button></div></div>
+</main>
+
+<main id="students" class="wrap" hidden>
+<style>
+#students,#settings{padding-block:20px 60px}
+.card{background:#fff;border-radius:10px;padding:18px;margin-bottom:16px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+.fields label,.f{display:block;font-size:14px;font-weight:500}.fields input,.f input,.f textarea{margin-top:4px;font-weight:400;font-size:16px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+textarea{min-height:110px;resize:vertical}
+.person{display:grid;grid-template-columns:64px 84px repeat(3,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.person span small{display:block;color:var(--sub);font-size:13px}.person .none{color:#b01212}
+@media(max-width:760px){.person{grid-template-columns:1fr 1fr 1fr}.person .btn{grid-column:3;grid-row:1;justify-content:flex-end}.person .id{grid-column:1}.person span{font-size:14px;overflow-wrap:anywhere}}
+</style>
+<form class="card" id="sform" autocomplete="off">
+<h2 id="stitle">학생 등록</h2>
+<div class="fields">
+<label>학번<input id="f_id" inputmode="numeric" placeholder="30215" required></label>
+<label>성명<input id="f_name" required></label>
+<label>전화번호<input id="f_phone" type="tel" placeholder="010-0000-0000"></label>
+<label>부모님 전화번호<input id="f_parent" type="tel" placeholder="010-0000-0000"></label>
+<label>담임 전화번호<input id="f_teacher" type="tel" placeholder="010-0000-0000"></label>
+</div>
+<div class="row"><button class="main" id="ssave">등록</button><button type="button" id="scancel" hidden>수정 취소</button><span class="sub">학번 30215는 3학년 2반 15번으로 자동 분류됩니다.</span></div>
+</form>
+<details class="card"><summary>엑셀에서 여러 명 한꺼번에 등록</summary>
+<p class="sub" style="margin:8px 0">엑셀에서 학번, 성명, 전화번호, 부모님 전화번호, 담임 전화번호 순서의 5개 열을 복사해 붙여넣으세요. 이미 있는 학번은 새 내용으로 바뀝니다.</p>
+<textarea id="bulk" aria-label="학생 명단 붙여넣기"></textarea>
+<div class="row" style="margin-top:8px"><button class="main" id="bulkgo">명단 등록</button></div></details>
+<section class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 id="scount"></h2><input id="find" type="search" placeholder="학번 또는 이름 검색" aria-label="학생 검색" style="max-width:260px"></div>
+<div id="people"></div></section>
+</main>
+
+<main id="settings" class="wrap" hidden>
+<style>
+#settings h2{margin-bottom:6px}.per{display:grid;grid-template-columns:1fr 130px auto;gap:8px;margin-top:8px}
+.f{margin-top:14px}.opt{display:flex;gap:10px;padding:10px 0}.opt input{margin-top:2px}
+</style>
+<p class="card" id="noadmin" hidden>설정은 관리자만 바꿀 수 있습니다. 지금 적용된 내용은 아래와 같습니다.</p>
+<fieldset id="setbox" style="border:0;margin:0;padding:0">
+<section class="card"><h2>출결 체크 시간</h2><p class="sub">지금 시각에 맞는 교시가 자동으로 선택됩니다. 교시를 삭제해도 이미 입력한 출결은 남습니다.</p><div id="plist"></div><button type="button" id="padd" style="margin-top:10px">시간 추가</button></section>
+<section class="card"><h2>문자 보내기</h2>
+<label class="opt"><input type="radio" name="mode" value="phone"><span><b>내 휴대폰 문자앱으로 보내기 (추가 이용료 없음)</b><br><span class="sub">출결 완료 후 학생별로 내용이 채워진 문자창을 엽니다. 요금은 본인 휴대폰 요금제를 따릅니다.</span></span></label>
+<label class="opt"><input type="radio" name="mode" value="solapi"><span><b>자동으로 보내기 (솔라피, 건당 요금)</b><br><span class="sub">출결 완료를 누르면 바로 발송됩니다.</span></span></label>
+<div id="keys"><div class="fields"><label>API Key<input id="k1" autocomplete="off"></label><label>API Secret<input id="k2" type="password" autocomplete="new-password"></label><label>등록된 발신번호<input id="sender" type="tel"></label></div><p class="sub" id="keystate"></p></div>
+<p style="font-weight:500;margin-top:10px">기본으로 문자 받을 사람</p><div id="tg"></div>
+<label class="f">학교 이름<input id="school"></label>
+<label class="f">미출석 문자<textarea id="t1"></textarea></label><p class="sub" id="b1"></p>
+<label class="f">정정 문자<textarea id="t2"></textarea></label><p class="sub" id="b2"></p>
+<p class="sub">{학교} {이름} {학번} {날짜} {교시}는 보낼 때 실제 값으로 바뀝니다.</p></section>
+<section class="card" id="allowbox"><h2>사용할 선생님</h2><p class="sub">한 줄에 한 계정씩 적으면 그 계정만 들어올 수 있습니다. 비워 두면 학교 계정을 가진 모두가 들어옵니다. 학생에게도 같은 주소의 계정이 있다면 꼭 적어 주세요.</p><label class="f">허용 계정<textarea id="allowed"></textarea></label></section>
+<button class="main" id="setsave" type="button">설정 저장</button></fieldset>
+</main>
+<p id="loading" class="wrap" style="padding-block:40px">불러오는 중입니다…</p>
+
+<style>
+dialog{border:0;border-radius:14px;padding:0;width:min(520px,calc(100vw - 24px));max-height:88vh;color:inherit;background:#fff;overflow:auto}
+dialog::backdrop{background:#000a}#dlg>div{padding:20px}
+.names{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.names span{background:var(--no);color:#fff;font-weight:700;border-radius:4px;padding:3px 10px}
+.msg{border-top:1px solid var(--line);padding:12px 0}.msg p{font-size:14px;margin:4px 0 8px;overflow-wrap:anywhere}
+a.sms{display:inline-flex;align-items:center;min-height:44px;background:var(--dark);color:#fff;text-decoration:none;font-weight:700;border-radius:8px;padding:8px 16px}a.sms.used{background:#17742f}
+.foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}.bad{color:#b01212;font-weight:700}
+#toast{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:#111;color:#fff;border-radius:8px;padding:12px 18px;z-index:20;width:max-content;max-width:calc(100vw - 32px)}
+</style>
+<dialog id="dlg"><div id="dlgin"></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TL={student:'학생',parent:'부모님',teacher:'담임'};
+const tel=n=>!n?'':n.startsWith('02')?n.replace(/^(02)(\d{3,4})(\d{4})$/,'$1-$2-$3'):n.replace(/^(\d{3,4}?)(\d{3,4})(\d{4})$/,'$1-$2-$3');
+const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+let S=null,day=null,period='',cls='',draft=new Set(),editing=null,pers=[],busy=false,dayReq=0;
+
+const mem={get(k){try{return localStorage.getItem('chk_'+k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem('chk_'+k):localStorage.setItem('chk_'+k,v)}catch(e){}}};
+const call=(a,p)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a,p||{}));
+let tt;function toast(m,ms=3500){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)}
+async function work(btn,fn){
+  if(busy)return;busy=true;const old=btn?.textContent;if(btn){btn.disabled=true;btn.textContent='처리 중…'}
+  try{await fn()}catch(e){toast(String(e.message||e).replace(/^(Error|Exception): /,''),6000)}
+  finally{busy=false;if(btn){btn.disabled=false;if(btn.textContent==='처리 중…')btn.textContent=old}if(S)render()}
+}
+
+/* ---------- 출결 ---------- */
+const periodsOf=()=>{const l=[...S.settings.periods];for(const s of day.sessions)if(!l.some(p=>p.id===s.periodId))l.push({id:s.periodId,name:s.period,start:'이전 교시'});return l};
+const classList=()=>[...new Set(S.students.map(s=>s.cls))];
+const session=c=>day.sessions.find(s=>s.periodId===period&&s.cls===c);
+const shown=()=>S.students.filter(s=>!cls||s.cls===cls);
+const viewClasses=()=>cls?[cls]:classList();
+const isOut=s=>{const r=session(s.cls);return r?r.absent.includes(s.id):draft.has(s.id)};
+const dkey=()=>'d_'+day.date+'_'+period;
+const loadDraft=()=>{try{draft=new Set(JSON.parse(mem.get(dkey())||'[]'))}catch(e){draft=new Set()}};
+const saveDraft=()=>mem.set(dkey(),draft.size?JSON.stringify([...draft]):null);
+const clsName=c=>/^\d-\d+$/.test(c)?c.replace('-','학년 ')+'반':c;
+const sentOf=id=>(day.sent[period+'|'+id]||[]);
+
+function render(){
+  const ps=periodsOf(),cs=classList();
+  if(!ps.some(p=>p.id===period)){period=ps[0].id;loadDraft()}
+  if(cls&&!cs.includes(cls))cls=cs[0]||'';
+  $('date').value=day.date;$('date').max=S.today;
+  $('periods').innerHTML=ps.map(p=>{const n=cs.filter(c=>day.sessions.some(s=>s.periodId===p.id&&s.cls===c)).length;
+    const mine=cls?day.sessions.some(s=>s.periodId===p.id&&s.cls===cls):n&&n===cs.length;
+    return `<button data-p="${esc(p.id)}" aria-pressed="${p.id===period}">${esc(p.name)}<small>${mine?'완료':esc(p.start)}</small></button>`}).join('');
+  $('classes').innerHTML=cs.length>1?[...cs,''].map(c=>`<button data-c="${esc(c)}" aria-pressed="${c===cls}">${c?esc(clsName(c)):'전체'}${c&&session(c)?' ✓':''}</button>`).join(''):'';
+  const list=shown(),out=list.filter(isOut),vc=viewClasses(),open=vc.filter(c=>!session(c)),fin=vc.length&&!open.length;
+  $('tally').innerHTML=list.length?`<span class="y">출석 <b>${list.length-out.length}</b></span><span class="n">미출석 <b>${out.length}</b></span><span class="sub">전체 ${list.length}명</span>`:'';
+  $('hint').textContent=!list.length?'':fin?'입력이 완료되었습니다. 이름을 누르면 정정할 수 있습니다.':'자리에 없는 학생을 누르면 미출석이 됩니다. 다시 누르면 출석으로 돌아옵니다.';
+  $('notes').innerHTML=list.length?list.map(s=>{const o=isOut(s),m=o&&sentOf(s.id).some(x=>x.kind==='미출석');
+    return `<button class="note${o?' no':''}" data-s="${esc(s.id)}" aria-pressed="${o}" aria-label="${esc(s.id+' '+s.name+' '+(o?'미출석':'출석'))}"><i>${esc(s.id)}</i><strong>${esc(s.name)}</strong><em>${o?'미출석':'출석'}</em>${m?'<i>문자 처리됨</i>':''}</button>`}).join('')
+    :'<div class="empty"><h2>등록된 학생이 없습니다</h2><p style="margin:8px 0 16px">학생을 등록하면 이곳에 이름 쪽지가 나타납니다.</p><button class="main" data-go="students">학생 등록하기</button></div>';
+  $('bar').hidden=!list.length;
+  const r=cls&&session(cls);
+  $('state').textContent=fin?(r?`${r.by.split('@')[0]} 입력 ${r.at.slice(11,16)}${r.edited?' · 정정 '+r.edited.slice(5,16):''}`:'모든 반 입력 완료'):`${clsName(cls)||'전체'} · ${ps.find(p=>p.id===period).name}`;
+  $('done').hidden=fin;$('done').textContent=`출결 입력 완료${out.filter(s=>!session(s.cls)).length?` (미출석 ${out.filter(s=>!session(s.cls)).length}명)`:''}`;
+  $('again').hidden=!list.some(s=>session(s.cls)&&isOut(s));
+}
+$('periods').onclick=e=>{const b=e.target.closest('[data-p]');if(b&&!busy){period=b.dataset.p;loadDraft();render()}};
+$('classes').onclick=e=>{const b=e.target.closest('[data-c]');if(b&&!busy){cls=b.dataset.c;mem.set('cls',cls);render()}};
+const openDay=async d=>{const n=++dayReq,r=await call('day',{date:d});if(n===dayReq){day=r;loadDraft()}};
+$('date').onchange=e=>{const d=e.target.value;if(d)work(null,()=>openDay(d))};
+$('reload').onclick=e=>work(e.target,async()=>{const b=await call('boot');S=b;await openDay(day.date);toast('최신 내용을 불러왔습니다.')});
+$('notes').onclick=e=>{
+  const g=e.target.closest('[data-go]');if(g)return view(g.dataset.go);
+  const b=e.target.closest('[data-s]');if(!b||busy)return;
+  const s=S.students.find(x=>x.id===b.dataset.s);
+  if(session(s.cls))return askFix(s);
+  draft.has(s.id)?draft.delete(s.id):draft.add(s.id);saveDraft();render();
+};
+
+/* ---------- 대화창 ---------- */
+const dlg=$('dlg');
+function open(html){$('dlgin').innerHTML=html;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
+dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+$('dlgin').addEventListener('click',e=>{if(e.target.closest('[data-x]')&&!busy)dlg.close()});
+const picks=(name,on)=>Object.keys(TL).map(t=>`<label class="check"><input type="checkbox" name="${name}" value="${t}" ${on.includes(t)?'checked':''}>${TL[t]}</label>`).join('');
+const picked=n=>[...document.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value);
+const auto=()=>S.settings.mode==='solapi';
+const pname=()=>periodsOf().find(p=>p.id===period).name;
+
+$('done').onclick=()=>{
+  const classes=viewClasses().filter(c=>!session(c)),out=shown().filter(s=>!session(s.cls)&&draft.has(s.id));
+  open(`<h2>${esc(clsName(cls)||'전체')} ${esc(pname())} 출결을 완료할까요?</h2>${day.date!==S.today?`<p class="bad">${day.date} 지난 날짜의 출결입니다.</p>`:''}
+   ${out.length?`<p style="margin-top:8px">미출석 ${out.length}명</p><div class="names">${out.map(s=>`<span>${esc(s.name)}</span>`).join('')}</div>
+   <label class="check"><input type="checkbox" id="do" checked>미출석 문자 보내기</label><div>${picks('tg',S.settings.targets)}</div>
+   <p class="sub">${auto()?'완료를 누르면 문자가 바로 발송됩니다.':'완료 후 학생별 문자창을 열 수 있습니다.'}</p>`:'<p style="margin-top:8px">모두 출석입니다. 보낼 문자는 없습니다.</p>'}
+   <div class="foot"><button data-x>돌아가기</button><button class="red" id="go">완료${out.length&&auto()?'하고 문자 보내기':''}</button></div>`);
+  $('go').onclick=e=>work(e.target,async()=>{
+    const targets=out.length&&$('do').checked?picked('tg'):[];
+    let r;
+    try{r=await call('complete',{date:day.date,periodId:period,classes,absent:out.map(s=>s.id),targets})}
+    catch(err){try{day=await call('day',{date:day.date})}catch(_){}dlg.close();throw err}
+    day=r.day;for(const s of S.students)if(classes.includes(s.cls))draft.delete(s.id);saveDraft();
+    after(r.messages,targets.length,r.skipped.length?`${r.skipped.map(clsName).join(', ')}은 다른 선생님이 먼저 완료해 그 기록을 유지했습니다.`:'');
+  });
+};
+function askFix(s){
+  const to=!isOut(s),told=sentOf(s.id).some(x=>x.kind==='미출석');
+  open(`<h2>${esc(s.name)} 학생을 ${to?'미출석':'출석'}으로 정정할까요?</h2><p class="sub" style="margin:6px 0 10px">${day.date} ${esc(pname())} · 현재 ${to?'출석':'미출석'}</p>
+   <label class="check"><input type="checkbox" id="do" ${to||told?'checked':''}>${to?'미출석':'정정'} 문자 보내기</label><div>${picks('tg',S.settings.targets)}</div>
+   <div class="foot"><button data-x>취소</button><button class="${to?'red':'main'}" id="go">${to?'미출석':'출석'}으로 정정</button></div>`);
+  $('go').onclick=e=>work(e.target,async()=>{
+    const notify=$('do').checked,targets=picked('tg');
+    let r;
+    try{r=await call('correct',{date:day.date,periodId:period,id:s.id,absent:to,notify:notify&&targets.length>0,targets})}
+    catch(err){try{day=await call('day',{date:day.date})}catch(_){}dlg.close();throw err}
+    day=r.day;after(r.messages,notify&&targets.length,r.changed?'':'이미 같은 내용으로 정정되어 있습니다.');
+  });
+}
+$('again').onclick=()=>{
+  const out=shown().filter(s=>session(s.cls)&&isOut(s)),isSent=s=>sentOf(s.id).some(x=>x.kind==='미출석');
+  open(`<h2>미출석자에게 문자 보내기</h2><p class="sub">이미 처리한 학생은 선택이 해제되어 있습니다.</p><div style="margin:10px 0">${out.map(s=>`<label class="check"><input type="checkbox" name="who" value="${esc(s.id)}" ${isSent(s)?'':'checked'}>${esc(s.name)}</label>`).join('')}</div>
+   <p style="font-weight:500">받을 사람</p><div>${picks('tg',S.settings.targets)}</div><div class="foot"><button data-x>닫기</button><button class="red" id="go">${auto()?'문자 보내기':'문자 준비하기'}</button></div>`);
+  $('go').onclick=e=>{const ids=picked('who'),targets=picked('tg');if(!ids.length||!targets.length)return toast('학생과 받을 사람을 선택해 주세요.');
+    work(e.target,async()=>{const r=await call('send',{date:day.date,periodId:period,ids,targets});day=r.day;after(r.messages,1,'')})};
+};
+function after(m,want,note){
+  if(!want||!m||(!m.items.length&&!m.missing.length)){dlg.close();toast(note||'저장했습니다.');return}
+  const miss=m.missing.length?`<p class="bad" style="margin-top:10px">번호가 없어 제외: ${esc(m.missing.join(', '))}</p>`:'',head=note?`<p class="sub">${esc(note)}</p>`:'';
+  if(m.mode==='solapi'){
+    const bad=m.items.filter(x=>x.result!=='접수');
+    open(`<h2>${bad.length?'보내지 못한 문자가 있습니다':'문자 발송을 요청했습니다'}</h2>${head}<p style="margin-top:8px">접수 ${m.items.length-bad.length}건${bad.length?`, 확인할 문자 ${bad.length}건`:''}. 출결은 저장되었습니다.</p>
+     ${bad.map(x=>`<div class="msg"><b>${esc(x.name)} · ${esc(x.label)}</b><p class="bad">${esc(x.result)}: ${esc(x.reason)}</p></div>`).join('')}${miss}<div class="foot"><button class="main" data-x>확인</button></div>`);return}
+  open(`<h2>출결을 저장했습니다</h2>${head}<p style="margin-top:6px">버튼을 누르면 문자앱이 열립니다. <b>문자앱에서 전송을 눌러야 발송됩니다.</b></p>
+   ${m.items.map((x,i)=>`<div class="msg"><b>${esc(x.name)} · ${esc(x.label)} ${esc(tel(x.to))}</b><p>${esc(x.text)}</p><div class="row"><a class="sms" target="_top" data-i="${i}" href="sms:${esc(x.to)}${ios?'&':'?'}body=${encodeURIComponent(x.text)}">문자앱 열기</a><button data-copy="${i}">내용 복사</button></div></div>`).join('')}${miss}
+   <div class="foot"><button class="main" data-x>닫기</button></div>`);
+  const at={date:day.date,periodId:period};
+  $('dlgin').querySelectorAll('[data-i]').forEach(a=>a.onclick=()=>{if(a.classList.contains('used'))return;const x=m.items[a.dataset.i];a.classList.add('used');a.textContent='열었음 (다시 열기)';
+    call('opened',{...at,id:x.id,target:x.target,kind:x.kind}).then(r=>{if(day.date===at.date){day=r.day;render()}}).catch(()=>{})});
+  $('dlgin').querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const t=m.items[b.dataset.copy].text;let ok=false;
+    try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement('textarea');a.value=t;dlg.append(a);a.select();try{ok=document.execCommand('copy')}catch(_){}a.remove()}
+    toast(ok?'복사했습니다.':'복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.')});
+}
+
+/* ---------- 학생 ---------- */
+const F=['id','name','phone','parent','teacher'];
+function people(){
+  const q=$('find').value.trim(),l=S.students.filter(s=>!q||s.id.includes(q)||s.name.includes(q));
+  $('scount').textContent=`등록된 학생 ${S.students.length}명`;
+  const n=(v,t)=>`<span><small>${t}</small>${v?esc(tel(v)):'<b class="none">없음</b>'}</span>`;
+  $('people').innerHTML=l.map(s=>`<div class="person"><span class="id">${esc(s.id)}</span><b>${esc(s.name)}</b>${n(s.phone,'학생')}${n(s.parent,'부모님')}${n(s.teacher,'담임')}<span class="row btn"><button data-e="${esc(s.id)}">수정</button></span></div>`).join('')||`<p class="sub">${q?'검색 결과가 없습니다.':'아직 등록된 학생이 없습니다.'}</p>`;
+}
+function edit(s){editing=s?s.id:null;F.forEach(k=>$('f_'+k).value=s?(F.indexOf(k)>1?tel(s[k]):s[k]):'');$('stitle').textContent=s?`${s.name} 학생 수정`:'학생 등록';$('ssave').textContent=s?'수정 저장':'등록';$('scancel').hidden=!s;
+  $('delbtn')?.remove();if(s){const b=document.createElement('button');b.type='button';b.id='delbtn';b.className='text bad';b.textContent='학생 삭제';b.onclick=()=>del(s);$('scancel').after(b)}}
+function del(s){open(`<h2>${esc(s.name)} 학생을 삭제할까요?</h2><p style="margin-top:8px">명단과 전화번호가 삭제되고 되돌릴 수 없습니다. 지난 출결 기록은 시트에 남습니다.</p><div class="foot"><button data-x>취소</button><button class="red" id="go">삭제</button></div>`);
+  $('go').onclick=e=>work(e.target,async()=>{S.students=(await call('deleteStudent',{id:s.id})).students;edit(null);people();dlg.close();toast('삭제했습니다.')})}
+$('people').onclick=e=>{const b=e.target.closest('[data-e]');if(b){edit(S.students.find(s=>s.id===b.dataset.e));$('sform').scrollIntoView();$('f_name').focus()}};
+$('find').oninput=people;$('scancel').onclick=()=>edit(null);
+$('sform').onsubmit=e=>{e.preventDefault();const s=Object.fromEntries(F.map(k=>[k,$('f_'+k).value])),was=editing;
+  work($('ssave'),async()=>{S.students=(await call('saveStudents',{list:[s],original:was,create:!was})).students;edit(null);if(!was)$('f_teacher').value=s.teacher;people();toast(was?'수정했습니다.':`${s.name} 학생을 등록했습니다.`);if(!was)$('f_id').focus()})};
+$('bulkgo').onclick=e=>work(e.target,async()=>{
+  const list=$('bulk').value.split(/\r?\n/).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(r=>r.some(Boolean)&&!/학번/.test(r[0])).map(r=>Object.fromEntries(F.map((k,i)=>[k,r[i]||''])));
+  const r=await call('saveStudents',{list});S.students=r.students;$('bulk').value='';people();toast(`새로 등록 ${r.added}명, 수정 ${r.updated}명`)});
+
+/* ---------- 설정 ---------- */
+const bytes=t=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>127?2:1),0);
+function sizes(){for(const[a,b]of[['t1','b1'],['t2','b2']]){const t=$(a).value.replace(/\{학교\}/g,$('school').value).replace(/\{이름\}/g,'김혜원').replace(/\{학번\}/g,'30215').replace(/\{날짜\}/g,'12/15').replace(/\{교시\}/g,'3교시'),n=bytes(t);$(b).textContent=`예: ${t} (${n}바이트, ${n>90?'장문':'단문'} 요금)`}
+  $('keys').hidden=document.querySelector('input[name=mode]:checked')?.value!=='solapi'}
+function plist(){$('plist').innerHTML=pers.map((p,i)=>`<div class="per"><input id="pn${i}" data-k="name" data-i="${i}" value="${esc(p.name)}" aria-label="교시 이름"><input id="pt${i}" type="time" data-k="start" data-i="${i}" value="${esc(p.start)}" aria-label="시작 시각"><button type="button" data-d="${i}">삭제</button></div>`).join('')}
+function fillSet(){const s=S.settings;pers=s.periods.map(p=>({...p}));plist();document.querySelectorAll('input[name=mode]').forEach(r=>r.checked=r.value===s.mode);$('tg').innerHTML=picks('stg',s.targets);
+  $('school').value=s.school;$('t1').value=s.absentText;$('t2').value=s.fixText;$('sender').value=tel(s.sender||'');$('k1').value=$('k2').value='';$('allowed').value=(s.allowed||[]).join('\n');
+  $('keystate').textContent=s.hasKey?'API 키가 저장되어 있습니다. 바꿀 때만 다시 입력하세요.':'솔라피에서 발급받은 값을 입력하세요.';$('setbox').disabled=!S.admin;$('noadmin').hidden=S.admin;$('allowbox').hidden=!S.admin;$('setsave').hidden=!S.admin;sizes()}
+$('plist').oninput=e=>{const d=e.target.dataset;if(d.k)pers[d.i][d.k]=e.target.value};
+$('plist').onclick=e=>{const d=e.target.dataset.d;if(d!==undefined){pers.splice(d,1);plist()}};
+$('padd').onclick=()=>{const l=pers[pers.length-1]?.start||'08:00',h=Math.min(23,+l.slice(0,2)+1);pers.push({id:'p'+Date.now().toString(36),name:`${pers.length+1}교시`,start:String(h).padStart(2,'0')+l.slice(2)});plist()};
+$('setbox').addEventListener('input',sizes);
+$('setsave').onclick=e=>work(e.target,async()=>{
+  const r=await call('saveSettings',{apiKey:$('k1').value,apiSecret:$('k2').value,settings:{school:$('school').value,periods:pers,mode:document.querySelector('input[name=mode]:checked').value,targets:picked('stg'),absentText:$('t1').value,fixText:$('t2').value,sender:$('sender').value,allowed:$('allowed').value.split(/[\n,]/)}});
+  S.settings=r.settings;fillSet();toast('설정을 저장했습니다.')});
+
+/* ---------- 시작 ---------- */
+function view(v){if(busy)return;for(const k of['check','students','settings'])$(k).hidden=k!==v;document.querySelectorAll('#nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(v==='students')people();if(v==='settings')fillSet();if(v==='check')render();scrollTo(0,0)}
+$('nav').onclick=e=>{const b=e.target.closest('[data-v]');if(b&&S)view(b.dataset.v)};
+if(typeof google==='undefined'||!google.script)$('loading').innerHTML='<b>이 파일은 설치용이라 바로 열면 작동하지 않습니다.</b><br>내용을 구글 Apps Script의 index 파일에 붙여넣고 배포한 뒤, 거기서 나온 웹 앱 주소로 들어가 주세요. 화면만 먼저 보려면 채팅의 "출결체크 미리보기"를 여세요.';
+else call('boot').then(b=>{S=b;day=b.day;$('who').textContent=b.email;$('loading').hidden=true;
+  const past=b.settings.periods.filter(p=>p.start<=b.now);period=(past.length?past[past.length-1]:b.settings.periods[0]).id;
+  const c=mem.get('cls'),cs=classList();cls=c!==null&&(c===''||cs.includes(c))?c:cs[0]||'';loadDraft();view('check')})
+ .catch(e=>{$('loading').textContent='불러오지 못했습니다. 새로고침해 주세요. ('+(e.message||e)+')'});
+}
+</script>
+</body>
+</html>
