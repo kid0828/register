@@ -18,12 +18,14 @@ const db = ready ? getFirestore(app) : null;
 if (auth) auth.languageCode = 'ko';
 
 const TARGET = { student: '학생', parent: '부모님', teacher: '담임' };
+export const EALIMI = 'https://www.ealimi.com/';
 const DEFAULTS = {
   school: '혜원여고',
   periods: [['p1', '1교시', '08:30'], ['p2', '2교시', '09:30'], ['p3', '3교시', '10:30'], ['p4', '4교시', '11:30'],
     ['p5', '5교시', '13:20'], ['p6', '6교시', '14:20'], ['p7', '7교시', '15:20']].map(([id, name, start]) => ({ id, name, start })),
   targets: ['student'],
   absentText: '[{학교}] {이름} 학생, {날짜} {교시} 미출석입니다. 담임선생님께 연락 바랍니다.',
+  noticeText: '{날짜} {교시} 미출석으로 확인되어 안내드립니다. 담임선생님께 연락 바랍니다.',   // 이알리미용: 여러 명이 함께 받으므로 이름을 넣지 않음
   fixText: '[{학교}] {이름} 학생, {날짜} {교시} 출석으로 정정되었습니다.'
 };
 let me = '', access = null, settings = null, students = [];
@@ -206,7 +208,13 @@ function messages(list, date, pr, kind, targets) {
       if (to) items.push({ id: s.id, name: s.name, target: t, label: TARGET[t], to, text, kind }); else missing.push(`${s.name} (${TARGET[t]})`);
     }
   }
-  return { items, missing };
+  const fill = t => t.replace(/\{(학교|날짜|교시)\}/g, (_, k) => ({ 학교: settings.school, 날짜: Number(m) + '/' + Number(d), 교시: pr.name })[k]).replace(/\{(이름|학번)\}/g, '');
+  const notice = {
+    kind, to: (targets || settings.targets).map(t => TARGET[t]), people: list.map(s => ({ id: s.id, name: s.name })),
+    title: fill('[{학교}] {교시} 출결 ' + (kind === '정정' ? '정정 ' : '') + '안내'),
+    body: kind === '정정' ? fill('{날짜} {교시} 출결이 출석으로 정정되었습니다.') : fill(settings.noticeText)
+  };
+  return { items, missing, notice };
 }
 async function send(p) {
   const d = await day(p.date), pr = period(p), out = new Set(d.sessions.filter(s => s.periodId === pr.id).flatMap(s => s.absent));
@@ -214,6 +222,14 @@ async function send(p) {
 }
 async function opened(p) {
   await addDoc(collection(db, 'sends'), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id: p.id, kind: p.kind === '정정' ? '정정' : '미출석', target: TARGET[p.target], by: me });
+  return { day: await day(p.date) };
+}
+
+/** 이알리미에서 보냈다고 선생님이 직접 표시한 기록 */
+async function notified(p) {
+  const b = writeBatch(db);
+  for (const id of p.ids) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id, kind: p.kind === '정정' ? '정정' : '미출석', target: '이알리미', by: me });
+  await b.commit();
   return { day: await day(p.date) };
 }
 
@@ -247,6 +263,8 @@ async function saveSettings(p) {
   out.targets = s.targets.filter(t => TARGET[t]);
   if (!out.targets.length) fail('문자 받을 사람을 한 명 이상 선택해 주세요.');
   out.absentText = String(s.absentText).trim().slice(0, 500) || DEFAULTS.absentText;
+  out.noticeText = String(s.noticeText).trim().slice(0, 500) || DEFAULTS.noticeText;
+  if (/\{(이름|학번)\}/.test(out.noticeText)) fail('이알리미 안내문은 여러 명이 함께 받으므로 {이름}과 {학번}을 넣을 수 없습니다.');
   out.fixText = String(s.fixText).trim().slice(0, 500) || DEFAULTS.fixText;
   const allowed = [...new Set(s.allowed.map(e => e.trim()).filter(Boolean).map(address))];
   const b = writeBatch(db);
@@ -265,5 +283,5 @@ async function csv(p) {
     ...rows.map(r => [r.date, r.period, r.cls + '반', r.total, r.absent.length, r.absent.map((id, i) => id + ' ' + r.names[i]).join(', '), r.by, r.at, r.edited, r.editedBy])].map(r => r.map(q).join(',')).join('\r\n') };
 }
 
-const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, saveStudents, deleteStudent, saveSettings, csv };
+const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, notified, saveStudents, deleteStudent, saveSettings, csv };
 export const api = (a, p) => ACTIONS[a](p || {});

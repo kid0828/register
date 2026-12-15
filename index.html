@@ -71,7 +71,7 @@ nav button[aria-current=page]{background:#fff;color:var(--ink);font-weight:700}
 <div id="tally" aria-live="polite"></div>
 <p class="sub" id="hint"></p>
 <div id="notes"></div>
-<div id="bar"><div class="wrap"><span id="state"></span><button id="again" hidden>미출석자 문자</button><button id="done" class="red"></button></div></div>
+<div id="bar"><div class="wrap"><span id="state"></span><button id="again" hidden>미출석자 알림</button><button id="done" class="red"></button></div></div>
 </main>
 
 <main id="students" class="wrap" hidden>
@@ -118,6 +118,7 @@ textarea{min-height:110px;resize:vertical}
 <p style="font-weight:500;margin-top:10px">기본으로 문자 받을 사람</p><div id="tg"></div>
 <label class="f">학교 이름<input id="school"></label>
 <label class="f">미출석 문자<textarea id="t1"></textarea></label><p class="sub" id="b1"></p>
+<label class="f">이알리미 안내문<textarea id="t3"></textarea></label><p class="sub">여러 명이 함께 받으므로 이름은 넣지 않습니다.</p>
 <label class="f">정정 문자<textarea id="t2"></textarea></label><p class="sub" id="b2"></p>
 <p class="sub">{학교} {이름} {학번} {날짜} {교시}는 보낼 때 실제 값으로 바뀝니다.</p></section>
 <section class="card" id="allowbox"><h2>사용할 선생님</h2><p class="sub">한 줄에 한 계정씩 적으면 그 계정만 들어올 수 있습니다. 비워 두면 학교 계정을 가진 모두가 들어옵니다. 학생에게도 같은 주소의 계정이 있다면 꼭 적어 주세요.</p><label class="f">허용 계정<textarea id="allowed"></textarea></label></section>
@@ -142,6 +143,7 @@ dialog{border:0;border-radius:14px;padding:0;width:min(520px,calc(100vw - 24px))
 dialog::backdrop{background:#000a}#dlg>div{padding:20px}
 .names{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.names span{background:var(--no);color:#fff;font-weight:700;border-radius:4px;padding:3px 10px}
 .msg{border-top:1px solid var(--line);padding:12px 0}.msg p{font-size:14px;margin:4px 0 8px;overflow-wrap:anywhere}
+section.ea{border:2px solid var(--dark);border-radius:10px;padding:14px;margin-top:14px}section.ea textarea{min-height:84px}section.ea a.sms{width:100%;justify-content:center;margin-top:12px}
 a.sms{display:inline-flex;align-items:center;min-height:44px;background:var(--dark);color:#fff;text-decoration:none;font-weight:700;border-radius:8px;padding:8px 16px}a.sms.used{background:#17742f}
 .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}.bad{color:#b01212;font-weight:700}
 #toast{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:#111;color:#fff;border-radius:8px;padding:12px 18px;z-index:20;width:max-content;max-width:calc(100vw - 32px)}
@@ -194,7 +196,7 @@ function render(){
   $('tally').innerHTML=list.length?`<span class="y">출석 <b>${list.length-out.length}</b></span><span class="n">미출석 <b>${out.length}</b></span><span class="sub">전체 ${list.length}명</span>`:'';
   $('hint').textContent=!list.length?'':fin?'입력이 완료되었습니다. 이름을 누르면 정정할 수 있습니다.':'자리에 없는 학생을 누르면 미출석이 됩니다. 다시 누르면 출석으로 돌아옵니다.';
   $('notes').innerHTML=list.length?list.map(s=>{const o=isOut(s),m=o&&sentOf(s.id).some(x=>x.kind==='미출석');
-    return `<button class="note${o?' no':''}" data-s="${esc(s.id)}" aria-pressed="${o}" aria-label="${esc(s.id+' '+s.name+' '+(o?'미출석':'출석'))}"><i>${esc(s.id)}</i><strong>${esc(s.name)}</strong><em>${o?'미출석':'출석'}</em>${m?'<i>문자 처리됨</i>':''}</button>`}).join('')
+    return `<button class="note${o?' no':''}" data-s="${esc(s.id)}" aria-pressed="${o}" aria-label="${esc(s.id+' '+s.name+' '+(o?'미출석':'출석'))}"><i>${esc(s.id)}</i><strong>${esc(s.name)}</strong><em>${o?'미출석':'출석'}</em>${m?'<i>알림 처리됨</i>':''}</button>`}).join('')
     :'<div class="empty"><h2>등록된 학생이 없습니다</h2><p style="margin:8px 0 16px">학생을 등록하면 이곳에 이름 쪽지가 나타납니다.</p><button class="main" data-go="students">학생 등록하기</button></div>';
   $('bar').hidden=!list.length;
   const r=cls&&session(cls);
@@ -228,8 +230,8 @@ $('done').onclick=()=>{
   const classes=viewClasses().filter(c=>!session(c)),out=shown().filter(s=>!session(s.cls)&&draft.has(s.id));
   open(`<h2>${esc(clsName(cls)||'전체')} ${esc(pname())} 출결을 완료할까요?</h2>${day.date!==S.today?`<p class="bad">${day.date} 지난 날짜의 출결입니다.</p>`:''}
    ${out.length?`<p style="margin-top:8px">미출석 ${out.length}명</p><div class="names">${out.map(s=>`<span>${esc(s.name)}</span>`).join('')}</div>
-   <label class="check"><input type="checkbox" id="do" checked>미출석 문자 보내기</label><div>${picks('tg',S.settings.targets)}</div>
-   <p class="sub">완료 후 학생별 문자창을 열 수 있습니다.</p>`:'<p style="margin-top:8px">모두 출석입니다. 보낼 문자는 없습니다.</p>'}
+   <label class="check"><input type="checkbox" id="do" checked>미출석 알림 보내기</label><div>${picks('tg',S.settings.targets)}</div>
+   <p class="sub">완료하면 이알리미 안내문이 준비됩니다. 휴대폰 문자로도 보낼 수 있습니다.</p>`:'<p style="margin-top:8px">모두 출석입니다. 보낼 문자는 없습니다.</p>'}
    <div class="foot"><button data-x>돌아가기</button><button class="red" id="go">완료</button></div>`);
   $('go').onclick=e=>work(e.target,async()=>{
     const targets=out.length&&$('do').checked?picked('tg'):[];
@@ -243,7 +245,7 @@ $('done').onclick=()=>{
 function askFix(s){
   const to=!isOut(s),told=sentOf(s.id).some(x=>x.kind==='미출석');
   open(`<h2>${esc(s.name)} 학생을 ${to?'미출석':'출석'}으로 정정할까요?</h2><p class="sub" style="margin:6px 0 10px">${day.date} ${esc(pname())} · 현재 ${to?'출석':'미출석'}</p>
-   <label class="check"><input type="checkbox" id="do" ${to||told?'checked':''}>${to?'미출석':'정정'} 문자 보내기</label><div>${picks('tg',S.settings.targets)}</div>
+   <label class="check"><input type="checkbox" id="do" ${to||told?'checked':''}>${to?'미출석':'정정'} 알림 보내기</label><div>${picks('tg',S.settings.targets)}</div>
    <div class="foot"><button data-x>취소</button><button class="${to?'red':'main'}" id="go">${to?'미출석':'출석'}으로 정정</button></div>`);
   $('go').onclick=e=>work(e.target,async()=>{
     const notify=$('do').checked,targets=picked('tg');
@@ -255,23 +257,32 @@ function askFix(s){
 }
 $('again').onclick=()=>{
   const out=shown().filter(s=>session(s.cls)&&isOut(s)),isSent=s=>sentOf(s.id).some(x=>x.kind==='미출석');
-  open(`<h2>미출석자에게 문자 보내기</h2><p class="sub">이미 처리한 학생은 선택이 해제되어 있습니다.</p><div style="margin:10px 0">${out.map(s=>`<label class="check"><input type="checkbox" name="who" value="${esc(s.id)}" ${isSent(s)?'':'checked'}>${esc(s.name)}</label>`).join('')}</div>
-   <p style="font-weight:500">받을 사람</p><div>${picks('tg',S.settings.targets)}</div><div class="foot"><button data-x>닫기</button><button class="red" id="go">문자 준비하기</button></div>`);
+  open(`<h2>미출석자에게 알림 보내기</h2><p class="sub">이미 처리한 학생은 선택이 해제되어 있습니다.</p><div style="margin:10px 0">${out.map(s=>`<label class="check"><input type="checkbox" name="who" value="${esc(s.id)}" ${isSent(s)?'':'checked'}>${esc(s.name)}</label>`).join('')}</div>
+   <p style="font-weight:500">받을 사람</p><div>${picks('tg',S.settings.targets)}</div><div class="foot"><button data-x>닫기</button><button class="red" id="go">알림 준비하기</button></div>`);
   $('go').onclick=e=>{const ids=picked('who'),targets=picked('tg');if(!ids.length||!targets.length)return toast('학생과 받을 사람을 선택해 주세요.');
     work(e.target,async()=>{const r=await call('send',{date:day.date,periodId:period,ids,targets});day=r.day;after(r.messages,1,'')})};
 };
 function after(m,want,note){
   if(!want||!m||(!m.items.length&&!m.missing.length)){dlg.close();toast(note||'저장했습니다.');return}
   const miss=m.missing.length?`<p class="bad" style="margin-top:10px">번호가 없어 제외: ${esc(m.missing.join(', '))}</p>`:'',head=note?`<p class="sub">${esc(note)}</p>`:'';
-  open(`<h2>출결을 저장했습니다</h2>${head}<p style="margin-top:6px">버튼을 누르면 문자앱이 열립니다. <b>문자앱에서 전송을 눌러야 발송됩니다.</b></p>
-   ${m.items.map((x,i)=>`<div class="msg"><b>${esc(x.name)} · ${esc(x.label)} ${esc(tel(x.to))}</b><p>${esc(x.text)}</p><div class="row"><a class="sms" data-i="${i}" href="sms:${esc(x.to)}${ios?'&':'?'}body=${encodeURIComponent(x.text)}">문자앱 열기</a><button data-copy="${i}">내용 복사</button></div></div>`).join('')}${miss}
+  open(`<h2>출결을 저장했습니다</h2>${head}
+   <section class="ea"><h3>이알리미로 보내기</h3>
+   <p class="sub">이알리미에서 고를 사람 (${esc(m.notice.to.join(', '))})</p><div class="names">${m.notice.people.map(x=>`<span>${esc(x.id)} ${esc(x.name)}</span>`).join('')}</div>
+   <label class="f">제목<input id="n1" value="${esc(m.notice.title)}"></label><label class="f">내용<textarea id="n2">${esc(m.notice.body)}</textarea></label>
+   <a class="sms" id="eago" target="_blank" rel="noopener" href="${B.EALIMI}">내용 복사하고 이알리미 열기</a>
+   <div class="row" style="margin-top:8px"><button id="ct">제목 복사</button><button id="cb">내용 복사</button><button id="easent">보냈음으로 표시</button></div>
+   <p class="sub" style="margin-top:8px">이알리미에서 위 학생만 고르고 내용을 붙여넣은 뒤 발송을 눌러야 전달됩니다.</p></section>
+   <details style="margin-top:16px"><summary>휴대폰 문자로 보내기</summary><p style="margin-top:6px">버튼을 누르면 문자앱이 열립니다. <b>문자앱에서 전송을 눌러야 발송됩니다.</b></p>
+   ${m.items.map((x,i)=>`<div class="msg"><b>${esc(x.name)} · ${esc(x.label)} ${esc(tel(x.to))}</b><p>${esc(x.text)}</p><div class="row"><a class="sms" data-i="${i}" href="sms:${esc(x.to)}${ios?'&':'?'}body=${encodeURIComponent(x.text)}">문자앱 열기</a><button data-copy="${i}">내용 복사</button></div></div>`).join('')}${miss}</details>
    <div class="foot"><button class="main" data-x>닫기</button></div>`);
   const at={date:day.date,periodId:period};
+  const copy=t=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';dlg.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();
+    toast(ok?'복사했습니다.':'복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.')};
+  $('eago').onclick=()=>copy($('n2').value);$('ct').onclick=()=>copy($('n1').value);$('cb').onclick=()=>copy($('n2').value);
+  $('easent').onclick=e=>work(e.target,async()=>{const r=await call('notified',{...at,ids:m.notice.people.map(x=>x.id),kind:m.notice.kind});if(day.date===at.date)day=r.day;dlg.close();toast('알림을 보낸 것으로 표시했습니다.')});
   $('dlgin').querySelectorAll('[data-i]').forEach(a=>a.onclick=()=>{if(a.classList.contains('used'))return;const x=m.items[a.dataset.i];a.classList.add('used');a.textContent='열었음 (다시 열기)';
     call('opened',{...at,id:x.id,target:x.target,kind:x.kind}).then(r=>{if(day.date===at.date){day=r.day;render()}}).catch(()=>{})});
-  $('dlgin').querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const t=m.items[b.dataset.copy].text;let ok=false;
-    try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement('textarea');a.value=t;dlg.append(a);a.select();try{ok=document.execCommand('copy')}catch(_){}a.remove()}
-    toast(ok?'복사했습니다.':'복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.')});
+  $('dlgin').querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(m.items[b.dataset.copy].text));
 }
 
 /* ---------- 학생 ---------- */
@@ -299,14 +310,14 @@ const bytes=t=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>127?2:1),0);
 function sizes(){for(const[a,b]of[['t1','b1'],['t2','b2']]){const t=$(a).value.replace(/\{학교\}/g,$('school').value).replace(/\{이름\}/g,'김혜원').replace(/\{학번\}/g,'30215').replace(/\{날짜\}/g,'12/15').replace(/\{교시\}/g,'3교시'),n=bytes(t);$(b).textContent=`예: ${t} (${n}바이트, ${n>90?'장문':'단문'} 요금)`}}
 function plist(){$('plist').innerHTML=pers.map((p,i)=>`<div class="per"><input id="pn${i}" data-k="name" data-i="${i}" value="${esc(p.name)}" aria-label="교시 이름"><input id="pt${i}" type="time" data-k="start" data-i="${i}" value="${esc(p.start)}" aria-label="시작 시각"><button type="button" data-d="${i}">삭제</button></div>`).join('')}
 function fillSet(){const s=S.settings;pers=s.periods.map(p=>({...p}));plist();$('tg').innerHTML=picks('stg',s.targets);
-  $('school').value=s.school;$('t1').value=s.absentText;$('t2').value=s.fixText;$('allowed').value=(s.allowed||[]).join('\n');
+  $('school').value=s.school;$('t1').value=s.absentText;$('t2').value=s.fixText;$('t3').value=s.noticeText;$('allowed').value=(s.allowed||[]).join('\n');
   $('setbox').disabled=!S.admin;$('noadmin').hidden=S.admin;$('allowbox').hidden=!S.admin;$('setsave').hidden=!S.admin;sizes()}
 $('plist').oninput=e=>{const d=e.target.dataset;if(d.k)pers[d.i][d.k]=e.target.value};
 $('plist').onclick=e=>{const d=e.target.dataset.d;if(d!==undefined){pers.splice(d,1);plist()}};
 $('padd').onclick=()=>{const l=pers[pers.length-1]?.start||'08:00',h=Math.min(23,+l.slice(0,2)+1);pers.push({id:'p'+Date.now().toString(36),name:`${pers.length+1}교시`,start:String(h).padStart(2,'0')+l.slice(2)});plist()};
 $('setbox').addEventListener('input',sizes);
 $('setsave').onclick=e=>work(e.target,async()=>{
-  const r=await call('saveSettings',{settings:{school:$('school').value,periods:pers,targets:picked('stg'),absentText:$('t1').value,fixText:$('t2').value,allowed:$('allowed').value.split(/[\n,]/)}});
+  const r=await call('saveSettings',{settings:{school:$('school').value,periods:pers,targets:picked('stg'),absentText:$('t1').value,fixText:$('t2').value,noticeText:$('t3').value,allowed:$('allowed').value.split(/[\n,]/)}});
   S.settings=r.settings;fillSet();toast('설정을 저장했습니다.')});
 
 /* ---------- 시작 ---------- */
