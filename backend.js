@@ -1,0 +1,269 @@
+// 로그인과 저장을 맡는 파일 (Firebase)
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {
+  getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {
+  getFirestore, doc, collection, getDoc, getDocs, addDoc, query, where, runTransaction, writeBatch
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { firebaseConfig } from './config.js';
+
+export const DOMAIN = 'hyewon.sen.hs.kr';     // 바꾸려면 firestore.rules 의 주소도 함께 바꿔야 합니다.
+export const ready = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+const app = ready ? initializeApp(firebaseConfig) : null;
+export const auth = ready ? getAuth(app) : null;
+const db = ready ? getFirestore(app) : null;
+if (auth) auth.languageCode = 'ko';
+
+const TARGET = { student: '학생', parent: '부모님', teacher: '담임' };
+const DEFAULTS = {
+  school: '혜원여고',
+  periods: [['p1', '1교시', '08:30'], ['p2', '2교시', '09:30'], ['p3', '3교시', '10:30'], ['p4', '4교시', '11:30'],
+    ['p5', '5교시', '13:20'], ['p6', '6교시', '14:20'], ['p7', '7교시', '15:20']].map(([id, name, start]) => ({ id, name, start })),
+  targets: ['student'],
+  absentText: '[{학교}] {이름} 학생, {날짜} {교시} 미출석입니다. 담임선생님께 연락 바랍니다.',
+  fixText: '[{학교}] {이름} 학생, {날짜} {교시} 출석으로 정정되었습니다.'
+};
+let me = '', access = null, settings = null, students = [];
+
+/* ---------- 로그인 ---------- */
+
+const fail = m => { throw new Error(m); };
+const mail = u => String(u?.email || '').toLowerCase();
+const schoolMail = u => mail(u).split('@').length === 2 && mail(u).split('@')[1] === DOMAIN;
+const address = id => {
+  id = String(id).trim().toLowerCase();
+  if (id.endsWith('@' + DOMAIN)) id = id.slice(0, -DOMAIN.length - 1);
+  if (!id || /[@\s]/.test(id)) fail(`@${DOMAIN} 앞의 아이디만 입력해 주세요.`);
+  return id + '@' + DOMAIN;
+};
+
+/** 학교 메일이고 본인 확인까지 끝난 사용자만 넘겨줍니다. */
+export const watch = fn => onAuthStateChanged(auth, u => fn(u && schoolMail(u) && u.emailVerified ? u : null));
+
+export async function googleLogin() {
+  const p = new GoogleAuthProvider();
+  p.setCustomParameters({ hd: DOMAIN, prompt: 'select_account' });
+  const { user } = await signInWithPopup(auth, p);
+  if (!schoolMail(user)) { await signOut(auth); fail(`@${DOMAIN} 계정으로만 로그인할 수 있습니다.`); }
+}
+export async function login(id, pw) {
+  const { user } = await signInWithEmailAndPassword(auth, address(id), pw);
+  if (!user.emailVerified) {
+    await sendEmailVerification(user).catch(() => {});
+    await signOut(auth);
+    fail('메일 확인이 아직 끝나지 않았습니다. 학교 메일함에서 확인 링크를 누른 뒤 다시 로그인해 주세요.');
+  }
+}
+export async function join(id, pw) {
+  const to = address(id);
+  if (String(pw).length < 8) fail('비밀번호를 8자 이상으로 정해 주세요.');
+  const { user } = await createUserWithEmailAndPassword(auth, to, pw);
+  await sendEmailVerification(user);
+  await signOut(auth);
+  return to;
+}
+export async function reset(id) { const to = address(id); await sendPasswordResetEmail(auth, to); return to; }
+export const logout = () => signOut(auth);
+
+const KO = {
+  'auth/popup-closed-by-user': '로그인 창이 닫혔습니다. 다시 시도해 주세요.',
+  'auth/cancelled-popup-request': '로그인 창이 이미 열려 있습니다.',
+  'auth/popup-blocked': '로그인 창이 차단되었습니다. 브라우저에서 팝업을 허용해 주세요.',
+  'auth/unauthorized-domain': 'Firebase의 승인된 도메인에 이 사이트 주소가 없습니다.',
+  'auth/operation-not-allowed': 'Firebase에서 이 로그인 방법이 켜져 있지 않습니다.',
+  'auth/configuration-not-found': 'Firebase에서 Authentication을 먼저 시작해 주세요.',
+  'auth/invalid-credential': '아이디나 비밀번호가 맞지 않습니다. 처음이라면 가입을 먼저 해 주세요.',
+  'auth/email-already-in-use': '이미 가입한 계정입니다. 로그인하거나 비밀번호를 재설정해 주세요.',
+  'auth/weak-password': '더 긴 비밀번호로 정해 주세요.',
+  'auth/too-many-requests': '시도가 너무 많습니다. 잠시 후 다시 해 주세요.',
+  'auth/network-request-failed': '인터넷 연결을 확인해 주세요.',
+  'permission-denied': '사용 권한이 없는 계정이거나 Firebase 보안 규칙이 게시되지 않았습니다. 관리자에게 확인해 주세요.',
+  'not-found': 'Firebase에서 Firestore 데이터베이스를 먼저 만들어 주세요.',
+  'unavailable': '저장소에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 해 주세요.',
+  'resource-exhausted': '오늘의 무료 사용량을 모두 썼습니다.'
+};
+export const explain = e => KO[e?.code] || String(e?.message || e);
+
+/* ---------- 공통 ---------- */
+
+const stamp = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+};
+const today = () => stamp().slice(0, 10);
+const dateOk = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? d : fail('날짜가 올바르지 않습니다.');
+const rec = (date, period, cls) => doc(db, 'records', `${date}_${period}_${cls}`);
+
+/* ---------- 학생 (반마다 문서 하나) ---------- */
+
+const classOf = id => /^\d{5}$/.test(id) ? id[0] + '-' + Number(id.slice(1, 3)) : /^\d{4}$/.test(id) ? id[0] + '-' + id[1] : '기타';
+const digits = v => {
+  v = String(v || '').replace(/\D/g, '');
+  if (/^82(10|2)/.test(v)) v = '0' + v.slice(2);
+  return /^10\d{8}$/.test(v) ? '0' + v : v;      // 엑셀에서 맨 앞 0이 빠진 번호
+};
+function clean(s) {
+  const out = { id: String(s.id || '').trim(), name: String(s.name || '').trim().replace(/^[=+\-@']+/, '').slice(0, 30) };
+  if (!/^\d{3,10}$/.test(out.id)) fail('학번은 숫자로 입력해 주세요: ' + (out.id || '(빈칸)'));
+  if (!out.name) fail(out.id + ': 성명을 입력해 주세요.');
+  for (const [k, t] of [['phone', '전화번호'], ['parent', '부모님 전화번호'], ['teacher', '담임 전화번호']]) {
+    out[k] = digits(s[k]);
+    if (out[k] && !/^0\d{8,10}$/.test(out[k])) fail(`${out.name} 학생의 ${t}를 확인해 주세요.`);
+  }
+  return out;
+}
+async function loadStudents() {
+  const snap = await getDocs(collection(db, 'roster')), list = [];
+  snap.forEach(d => { for (const [id, s] of Object.entries(d.data().students || {})) list.push({ id, cls: d.id, ...s }); });
+  return students = list.sort((a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
+}
+async function saveStudents(p) {
+  const list = (p.list || []).map(clean), ids = new Set(list.map(s => s.id));
+  if (!list.length) fail('저장할 학생이 없습니다.');
+  if (ids.size !== list.length) fail('목록에 같은 학번이 두 번 있습니다.');
+  let added = 0;
+  await runTransaction(db, async t => {
+    added = 0;
+    const names = [...new Set([...list.map(s => classOf(s.id)), ...(p.original ? [classOf(p.original)] : [])])], map = {};
+    for (const c of names) { const d = await t.get(doc(db, 'roster', c)); map[c] = d.exists() ? { ...d.data().students } : {}; }
+    if ((p.create || (p.original && p.original !== list[0].id)) && map[classOf(list[0].id)][list[0].id]) fail('이미 등록된 학번입니다: ' + list[0].id);
+    if (p.original) delete map[classOf(p.original)][p.original];
+    for (const { id, ...s } of list) { const c = classOf(id); if (!map[c][id] && !p.original) added++; map[c][id] = s; }
+    for (const c of names) t.set(doc(db, 'roster', c), { students: map[c] });
+  });
+  return { students: await loadStudents(), added, updated: list.length - added };
+}
+async function deleteStudent(p) {
+  const ref = doc(db, 'roster', classOf(p.id));
+  await runTransaction(db, async t => {
+    const d = await t.get(ref); if (!d.exists()) return;
+    const s = { ...d.data().students }; delete s[p.id]; t.set(ref, { students: s });
+  });
+  return { students: await loadStudents() };
+}
+
+/* ---------- 출결 ---------- */
+
+async function day(date) {
+  const on = c => getDocs(query(collection(db, c), where('date', '==', dateOk(date))));
+  const [r, s] = await Promise.all([on('records'), on('sends')]), sessions = [], sent = {};
+  r.forEach(d => { const { periodId, period, cls, absent, by, at, edited } = d.data(); sessions.push({ periodId, period, cls, absent, by, at, edited }); });
+  s.forEach(d => { const x = d.data(); (sent[x.periodId + '|' + x.id] ||= []).push({ kind: x.kind, target: x.target }); });
+  return { date, sessions, sent };
+}
+const period = p => settings.periods.find(x => x.id === p.periodId) || (p.periodName ? { id: p.periodId, name: p.periodName } : fail('교시를 찾을 수 없습니다. 새로고침해 주세요.'));
+
+async function complete(p) {
+  const date = dateOk(p.date), pr = period(p);
+  if (date > today()) fail('미래 날짜의 출결은 입력할 수 없습니다.');
+  let saved, skipped;
+  await runTransaction(db, async t => {
+    saved = []; skipped = [];
+    const rows = [];
+    for (const cls of p.classes) {
+      const ref = rec(date, pr.id, cls), all = students.filter(s => s.cls === cls);
+      if ((await t.get(ref)).exists()) { skipped.push(cls); continue; }
+      if (all.length) rows.push([ref, cls, all, all.filter(s => p.absent.includes(s.id))]);
+    }
+    for (const [ref, cls, all, out] of rows) {
+      saved.push(...out);
+      t.set(ref, { date, periodId: pr.id, period: pr.name, cls, absent: out.map(s => s.id), names: out.map(s => s.name), total: all.length, by: me, at: stamp(), edited: '', editedBy: '' });
+    }
+  });
+  return { day: await day(date), skipped, messages: messages(saved, date, pr, '미출석', p.targets) };
+}
+async function correct(p) {
+  const date = dateOk(p.date), pr = period(p), s = students.find(x => x.id === p.id) || fail('학생을 찾을 수 없습니다.');
+  let changed;
+  await runTransaction(db, async t => {
+    changed = false;
+    const ref = rec(date, pr.id, s.cls), d = await t.get(ref);
+    if (!d.exists()) fail('아직 출결 입력이 완료되지 않았습니다.');
+    const absent = [...d.data().absent], names = [...d.data().names], i = absent.indexOf(s.id);
+    if ((i >= 0) === !!p.absent) return;         // 다른 선생님이 이미 같은 값으로 정정함
+    changed = true;
+    if (p.absent) { absent.push(s.id); names.push(s.name); } else { absent.splice(i, 1); names.splice(i, 1); }
+    t.update(ref, { absent, names, edited: stamp(), editedBy: me });
+    t.set(doc(collection(db, 'edits')), { at: stamp(), date, period: pr.name, id: s.id, name: s.name, from: p.absent ? '출석' : '미출석', to: p.absent ? '미출석' : '출석', by: me });
+  });
+  return { day: await day(date), changed, messages: changed && p.notify ? messages([s], date, pr, p.absent ? '미출석' : '정정', p.targets) : null };
+}
+
+/* ---------- 문자 ---------- */
+
+function messages(list, date, pr, kind, targets) {
+  const items = [], missing = [], [, m, d] = date.split('-');
+  for (const s of list) {
+    const map = { 학교: settings.school, 이름: s.name, 학번: s.id, 날짜: Number(m) + '/' + Number(d), 교시: pr.name };
+    const text = (kind === '정정' ? settings.fixText : settings.absentText).replace(/\{(학교|이름|학번|날짜|교시)\}/g, (_, k) => map[k]);
+    for (const t of targets || settings.targets) {
+      const to = t === 'student' ? s.phone : s[t];
+      if (to) items.push({ id: s.id, name: s.name, target: t, label: TARGET[t], to, text, kind }); else missing.push(`${s.name} (${TARGET[t]})`);
+    }
+  }
+  return { items, missing };
+}
+async function send(p) {
+  const d = await day(p.date), pr = period(p), out = new Set(d.sessions.filter(s => s.periodId === pr.id).flatMap(s => s.absent));
+  return { day: d, messages: messages(students.filter(s => p.ids.includes(s.id) && out.has(s.id)), p.date, pr, '미출석', p.targets) };
+}
+async function opened(p) {
+  await addDoc(collection(db, 'sends'), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id: p.id, kind: p.kind === '정정' ? '정정' : '미출석', target: TARGET[p.target], by: me });
+  return { day: await day(p.date) };
+}
+
+/* ---------- 설정, 내려받기 ---------- */
+
+async function boot() {
+  me = mail(auth.currentUser);
+  const ref = doc(db, 'config', 'access');
+  let a = await getDoc(ref);
+  if (!a.exists()) {      // 맨 처음 로그인한 계정이 관리자가 됩니다.
+    await runTransaction(db, async t => { if (!(await t.get(ref)).exists()) t.set(ref, { admin: me, allowed: [] }); });
+    a = await getDoc(ref);
+  }
+  access = a.data();
+  const s = await getDoc(doc(db, 'config', 'settings'));
+  settings = { ...DEFAULTS, ...(s.exists() ? s.data() : {}) };
+  await loadStudents();
+  return { email: me, admin: access.admin === me, today: today(), now: stamp().slice(11, 16), students, settings: { ...settings, allowed: access.allowed }, day: await day(today()) };
+}
+async function saveSettings(p) {
+  const s = p.settings, ids = new Set(), out = {};
+  out.school = String(s.school).trim().slice(0, 20) || DEFAULTS.school;
+  out.periods = s.periods.map(x => {
+    const r = { id: String(x.id), name: String(x.name).trim().slice(0, 12), start: String(x.start) };
+    if (!r.name) fail('교시 이름을 입력해 주세요.');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start)) fail(r.name + ' 시작 시각을 입력해 주세요.');
+    if (ids.has(r.id)) fail('교시 정보를 다시 확인해 주세요.');
+    ids.add(r.id); return r;
+  }).sort((a, b) => a.start < b.start ? -1 : 1);
+  if (!out.periods.length) fail('교시를 하나 이상 남겨 주세요.');
+  out.targets = s.targets.filter(t => TARGET[t]);
+  if (!out.targets.length) fail('문자 받을 사람을 한 명 이상 선택해 주세요.');
+  out.absentText = String(s.absentText).trim().slice(0, 500) || DEFAULTS.absentText;
+  out.fixText = String(s.fixText).trim().slice(0, 500) || DEFAULTS.fixText;
+  const allowed = [...new Set(s.allowed.map(e => e.trim()).filter(Boolean).map(address))];
+  const b = writeBatch(db);
+  b.set(doc(db, 'config', 'settings'), out);
+  b.set(doc(db, 'config', 'access'), { admin: me, allowed });
+  await b.commit();
+  settings = { ...DEFAULTS, ...out }; access = { admin: me, allowed };
+  return { settings: { ...settings, allowed } };
+}
+async function csv(p) {
+  const snap = await getDocs(query(collection(db, 'records'), where('date', '>=', dateOk(p.from)), where('date', '<=', dateOk(p.to)))), rows = [];
+  snap.forEach(d => rows.push(d.data()));
+  rows.sort((a, b) => [a.date, a.at].join() < [b.date, b.at].join() ? -1 : 1);
+  const q = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  return { count: rows.length, text: '﻿' + [['날짜', '교시', '반', '전체', '미출석', '미출석 학생', '입력자', '입력시각', '정정시각', '정정자'],
+    ...rows.map(r => [r.date, r.period, r.cls + '반', r.total, r.absent.length, r.absent.map((id, i) => id + ' ' + r.names[i]).join(', '), r.by, r.at, r.edited, r.editedBy])].map(r => r.map(q).join(',')).join('\r\n') };
+}
+
+const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, saveStudents, deleteStudent, saveSettings, csv };
+export const api = (a, p) => ACTIONS[a](p || {});
