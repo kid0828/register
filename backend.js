@@ -12,7 +12,8 @@ import { firebaseConfig } from './config.js';
 export const DOMAIN = 'hyewon.sen.hs.kr';     // 바꾸려면 firestore.rules 의 주소도 함께 바꿔야 합니다.
 export const ready = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-const app = ready ? initializeApp(firebaseConfig) : null;
+// 이름을 따로 두어, 같은 프로젝트를 쓰는 외출증 앱의 로그인과 섞이지 않게 합니다.
+const app = ready ? initializeApp(firebaseConfig, 'attendance') : null;
 export const auth = ready ? getAuth(app) : null;
 const db = ready ? getFirestore(app) : null;
 if (auth) auth.languageCode = 'ko';
