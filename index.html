@@ -82,9 +82,9 @@ nav button[aria-current=page]{background:#fff;color:var(--ink);font-weight:700}
 .fields label,.f{display:block;font-size:14px;font-weight:500}.fields input,.f input,.f textarea{margin-top:4px;font-weight:400;font-size:16px}
 summary{cursor:pointer;font-weight:700;min-height:32px}
 textarea{min-height:110px;resize:vertical}
-.person{display:grid;grid-template-columns:64px 84px repeat(3,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.person{display:grid;grid-template-columns:44px 64px 84px repeat(3,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 .person span small{display:block;color:var(--sub);font-size:13px}.person .none{color:#b01212}
-@media(max-width:760px){.person{grid-template-columns:1fr 1fr 1fr}.person .btn{grid-column:3;grid-row:1;justify-content:flex-end}.person .id{grid-column:1}.person span{font-size:14px;overflow-wrap:anywhere}}
+@media(max-width:760px){.person{grid-template-columns:36px 1fr 1fr 1fr}.person .pk{grid-row:1/3}.person .btn{grid-column:4;grid-row:1;justify-content:flex-end}.person .id{grid-column:2}.person .id~span:nth-of-type(2){grid-column:2}.person span{font-size:14px;overflow-wrap:anywhere}}
 </style>
 <form class="card" id="sform" autocomplete="off">
 <h2 id="stitle">학생 등록</h2>
@@ -102,6 +102,7 @@ textarea{min-height:110px;resize:vertical}
 <textarea id="bulk" aria-label="학생 명단 붙여넣기"></textarea>
 <div class="row" style="margin-top:8px"><button class="main" id="bulkgo">명단 등록</button></div></details>
 <section class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 id="scount"></h2><input id="find" type="search" placeholder="학번 또는 이름 검색" aria-label="학생 검색" style="max-width:260px"></div>
+<div class="row" id="picktools" style="margin-bottom:8px"><label class="check"><input type="checkbox" id="pickall"><span id="pickalltxt">모두 선택</span></label><button type="button" class="red" id="delpick">선택 삭제</button><button type="button" class="bad" id="delall" style="margin-left:auto">전체 삭제</button></div>
 <div id="people"></div></section>
 </main>
 
@@ -143,6 +144,7 @@ dialog{border:0;border-radius:14px;padding:0;width:min(520px,calc(100vw - 24px))
 dialog::backdrop{background:#000a}#dlg>div{padding:20px}
 .names{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.names span{background:var(--no);color:#fff;font-weight:700;border-radius:4px;padding:3px 10px}
 .msg{border-top:1px solid var(--line);padding:12px 0}.msg p{font-size:14px;margin:4px 0 8px;overflow-wrap:anywhere}
+.call{padding:6px 0}.call span{flex:1 1 98px;font-size:14px}.call a.sms,.call button{padding-inline:13px}
 section.ea{border:2px solid var(--dark);border-radius:10px;padding:14px;margin-top:14px}section.ea textarea{min-height:84px}section.ea a.sms{width:100%;justify-content:center;margin-top:12px}
 a.sms{display:inline-flex;align-items:center;min-height:44px;background:var(--dark);color:#fff;text-decoration:none;font-weight:700;border-radius:8px;padding:8px 16px}a.sms.used{background:#17742f}
 .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}.bad{color:#b01212;font-weight:700}
@@ -262,6 +264,21 @@ $('again').onclick=()=>{
   $('go').onclick=e=>{const ids=picked('who'),targets=picked('tg');if(!ids.length||!targets.length)return toast('학생과 받을 사람을 선택해 주세요.');
     work(e.target,async()=>{const r=await call('send',{date:day.date,periodId:period,ids,targets});day=r.day;after(r.messages,1,'')})};
 };
+const PICKLE=ios?'https://apps.apple.com/kr/app/id6795790129':/Android/.test(navigator.userAgent)?'https://play.google.com/store/apps/details?id=com.pickle.client':'https://pickle.com/ko';
+/* 피클에 붙여넣을 부탁 글. 외부 AI로 전달되므로 학생 이름과 학번은 넣지 않습니다. */
+const ask=(to,who)=>`아래 번호로 전화를 한 번만 걸어 줘. 걸기 전에 번호를 보여 주고 내 확인을 받아 줘.
+번호: ${tel(to)}
+받는 사람: ${who==='parent'?'학부모님':'학생 본인'}
+전할 말: "${S.settings.school}에서 연락드립니다. ${Number(day.date.slice(5,7))}월 ${Number(day.date.slice(8))}일 ${pname()}에 ${who==='parent'?'자녀분의 ':''}출석이 확인되지 않았습니다. 담임선생님께 연락 부탁드립니다."
+이 말만 전하고 다른 정보는 묻거나 추측하지 말아 줘. 받지 않으면 다시 걸지 말고 나에게 알려 줘. 통화가 끝나면 결과를 요약해 줘.`;
+let asks=[];
+function callBox(nt){asks=[];
+  const one=s=>['student','parent','teacher'].map(t=>{const to=t==='student'?s.phone:s[t];if(!to)return'';const i=asks.push(ask(to,t))-1;
+    return `<div class="row call"><span>${TL[t]}<br><b>${esc(tel(to))}</b></span><a class="sms" href="tel:${esc(to)}">전화</a>${t==='teacher'?'':`<button data-ask="${i}">피클용 복사</button>`}</div>`}).join('')||'<p class="bad">등록된 번호가 없습니다.</p>';
+  const ps=nt.people.map(x=>S.students.find(s=>s.id===x.id)).filter(Boolean);
+  return `<details style="margin-top:16px"><summary>전화 걸기</summary><p class="sub" style="margin-top:6px"><b>전화</b>는 내 휴대폰으로 바로 겁니다. 피클에게 맡기려면 <b>피클용 복사</b>를 누르고, 피클 대화창에 붙여넣어 보내세요.</p>
+   ${ps.map(s=>`<div class="msg"><div class="row" style="justify-content:space-between"><b>${esc(s.id)} ${esc(s.name)}</b><button data-called="${esc(s.id)}">통화했음</button></div>${one(s)}</div>`).join('')}
+   <a class="sms" style="margin-top:4px" target="_blank" rel="noopener" href="${PICKLE}">피클 열기</a></details>`}
 function after(m,want,note){
   if(!want||!m||(!m.items.length&&!m.missing.length)){dlg.close();toast(note||'저장했습니다.');return}
   const miss=m.missing.length?`<p class="bad" style="margin-top:10px">번호가 없어 제외: ${esc(m.missing.join(', '))}</p>`:'',head=note?`<p class="sub">${esc(note)}</p>`:'';
@@ -272,6 +289,7 @@ function after(m,want,note){
    <a class="sms" id="eago" target="_blank" rel="noopener" href="${B.EALIMI}">내용 복사하고 이알리미 열기</a>
    <div class="row" style="margin-top:8px"><button id="ct">제목 복사</button><button id="cb">내용 복사</button><button id="easent">보냈음으로 표시</button></div>
    <p class="sub" style="margin-top:8px">이알리미에서 위 학생만 고르고 내용을 붙여넣은 뒤 발송을 눌러야 전달됩니다.</p></section>
+   ${m.notice.kind==='미출석'?callBox(m.notice):''}
    <details style="margin-top:16px"><summary>휴대폰 문자로 보내기</summary><p style="margin-top:6px">버튼을 누르면 문자앱이 열립니다. <b>문자앱에서 전송을 눌러야 발송됩니다.</b></p>
    ${m.items.map((x,i)=>`<div class="msg"><b>${esc(x.name)} · ${esc(x.label)} ${esc(tel(x.to))}</b><p>${esc(x.text)}</p><div class="row"><a class="sms" data-i="${i}" href="sms:${esc(x.to)}${ios?'&':'?'}body=${encodeURIComponent(x.text)}">문자앱 열기</a><button data-copy="${i}">내용 복사</button></div></div>`).join('')}${miss}</details>
    <div class="foot"><button class="main" data-x>닫기</button></div>`);
@@ -279,6 +297,8 @@ function after(m,want,note){
   const copy=t=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';dlg.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();
     toast(ok?'복사했습니다.':'복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.')};
   $('eago').onclick=()=>copy($('n2').value);$('ct').onclick=()=>copy($('n1').value);$('cb').onclick=()=>copy($('n2').value);
+  $('dlgin').querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>copy(asks[b.dataset.ask]));
+  $('dlgin').querySelectorAll('[data-called]').forEach(b=>b.onclick=()=>work(b,async()=>{const r=await call('notified',{...at,ids:[b.dataset.called],kind:'미출석',via:'전화'});if(day.date===at.date)day=r.day;b.textContent='통화 표시됨';toast('통화한 것으로 표시했습니다.')}));
   $('easent').onclick=e=>work(e.target,async()=>{const r=await call('notified',{...at,ids:m.notice.people.map(x=>x.id),kind:m.notice.kind});if(day.date===at.date)day=r.day;dlg.close();toast('알림을 보낸 것으로 표시했습니다.')});
   $('dlgin').querySelectorAll('[data-i]').forEach(a=>a.onclick=()=>{if(a.classList.contains('used'))return;const x=m.items[a.dataset.i];a.classList.add('used');a.textContent='열었음 (다시 열기)';
     call('opened',{...at,id:x.id,target:x.target,kind:x.kind}).then(r=>{if(day.date===at.date){day=r.day;render()}}).catch(()=>{})});
@@ -286,18 +306,34 @@ function after(m,want,note){
 }
 
 /* ---------- 학생 ---------- */
+let chosen=new Set();
+const found=()=>{const q=$('find').value.trim();return S.students.filter(s=>!q||s.id.includes(q)||s.name.includes(q))};
+function tools(){const l=found(),n=l.filter(s=>chosen.has(s.id)).length;$('picktools').hidden=!S.students.length;$('pickall').checked=!!l.length&&n===l.length;$('pickall').indeterminate=n>0&&n<l.length;$('pickall').disabled=!l.length;
+  $('pickalltxt').textContent=$('find').value.trim()?`검색된 ${l.length}명 선택`:'모두 선택';$('delpick').textContent=chosen.size?`선택한 ${chosen.size}명 삭제`:'선택 삭제';$('delpick').disabled=!chosen.size}
 const F=['id','name','phone','parent','teacher'];
 function people(){
-  const q=$('find').value.trim(),l=S.students.filter(s=>!q||s.id.includes(q)||s.name.includes(q));
+  const q=$('find').value.trim(),l=found(),have=new Set(S.students.map(s=>s.id));chosen=new Set([...chosen].filter(i=>have.has(i)));tools();
   $('scount').textContent=`등록된 학생 ${S.students.length}명`;
   const n=(v,t)=>`<span><small>${t}</small>${v?esc(tel(v)):'<b class="none">없음</b>'}</span>`;
-  $('people').innerHTML=l.map(s=>`<div class="person"><span class="id">${esc(s.id)}</span><b>${esc(s.name)}</b>${n(s.phone,'학생')}${n(s.parent,'부모님')}${n(s.teacher,'담임')}<span class="row btn"><button data-e="${esc(s.id)}">수정</button></span></div>`).join('')||`<p class="sub">${q?'검색 결과가 없습니다.':'아직 등록된 학생이 없습니다.'}</p>`;
+  $('people').innerHTML=l.map(s=>`<div class="person"><label class="check pk" style="margin:0"><input type="checkbox" data-k="${esc(s.id)}" aria-label="${esc(s.name)} 선택" ${chosen.has(s.id)?'checked':''}></label><span class="id">${esc(s.id)}</span><b>${esc(s.name)}</b>${n(s.phone,'학생')}${n(s.parent,'부모님')}${n(s.teacher,'담임')}<span class="row btn"><button data-e="${esc(s.id)}">수정</button></span></div>`).join('')||`<p class="sub">${q?'검색 결과가 없습니다.':'아직 등록된 학생이 없습니다.'}</p>`;
 }
 function edit(s){editing=s?s.id:null;F.forEach(k=>$('f_'+k).value=s?(F.indexOf(k)>1?tel(s[k]):s[k]):'');$('stitle').textContent=s?`${s.name} 학생 수정`:'학생 등록';$('ssave').textContent=s?'수정 저장':'등록';$('scancel').hidden=!s;
   $('delbtn')?.remove();if(s){const b=document.createElement('button');b.type='button';b.id='delbtn';b.className='text bad';b.textContent='학생 삭제';b.onclick=()=>del(s);$('scancel').after(b)}}
 function del(s){open(`<h2>${esc(s.name)} 학생을 삭제할까요?</h2><p style="margin-top:8px">명단과 전화번호가 삭제되고 되돌릴 수 없습니다. 지난 출결 기록은 시트에 남습니다.</p><div class="foot"><button data-x>취소</button><button class="red" id="go">삭제</button></div>`);
-  $('go').onclick=e=>work(e.target,async()=>{S.students=(await call('deleteStudent',{id:s.id})).students;edit(null);people();dlg.close();toast('삭제했습니다.')})}
+  $('go').onclick=e=>work(e.target,async()=>{S.students=(await call('deleteStudents',{ids:[s.id]})).students;edit(null);people();dlg.close();toast('삭제했습니다.')})}
 $('people').onclick=e=>{const b=e.target.closest('[data-e]');if(b){edit(S.students.find(s=>s.id===b.dataset.e));$('sform').scrollIntoView();$('f_name').focus()}};
+$('people').addEventListener('change',e=>{const k=e.target.dataset.k;if(k){e.target.checked?chosen.add(k):chosen.delete(k);tools()}});
+$('pickall').onchange=e=>{for(const s of found())e.target.checked?chosen.add(s.id):chosen.delete(s.id);people()};
+function delMany(list,all){
+  const more=list.length>20?`<p class="sub">외 ${list.length-20}명</p>`:'';
+  open(`<h2>${all?'등록된 학생 전체':'선택한 학생'} ${list.length}명을 삭제할까요?</h2><div class="names">${list.slice(0,20).map(s=>`<span>${esc(s.id)} ${esc(s.name)}</span>`).join('')}</div>${more}
+   <p style="margin-top:8px">명단과 전화번호가 삭제되고 <b>되돌릴 수 없습니다.</b> 지난 출결 기록은 남습니다.</p>${all?'<label class="f">계속하려면 <b>전체삭제</b>라고 입력하세요<input id="sure" autocomplete="off"></label>':''}
+   <div class="foot"><button data-x>취소</button><button class="red" id="go" ${all?'disabled':''}>${list.length}명 삭제</button></div>`);
+  if(all)$('sure').oninput=e=>$('go').disabled=e.target.value.replace(/\s/g,'')!=='전체삭제';
+  $('go').onclick=e=>work(e.target,async()=>{const r=await call('deleteStudents',{ids:list.map(s=>s.id)});S.students=r.students;chosen.clear();edit(null);people();dlg.close();toast(`${r.removed}명을 삭제했습니다.`)});
+}
+$('delpick').onclick=()=>delMany(S.students.filter(s=>chosen.has(s.id)),false);
+$('delall').onclick=()=>delMany([...S.students],true);
 $('find').oninput=people;$('scancel').onclick=()=>edit(null);
 $('sform').onsubmit=e=>{e.preventDefault();const s=Object.fromEntries(F.map(k=>[k,$('f_'+k).value])),was=editing;
   work($('ssave'),async()=>{S.students=(await call('saveStudents',{list:[s],original:was,create:!was})).students;edit(null);if(!was)$('f_teacher').value=s.teacher;people();toast(was?'수정했습니다.':`${s.name} 학생을 등록했습니다.`);if(!was)$('f_id').focus()})};

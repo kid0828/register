@@ -141,13 +141,23 @@ async function saveStudents(p) {
   });
   return { students: await loadStudents(), added, updated: list.length - added };
 }
-async function deleteStudent(p) {
-  const ref = doc(db, 'roster', classOf(p.id));
+/** p.ids 의 학생을 한 번에 삭제합니다. 하나라도 실패하면 아무도 삭제되지 않습니다. */
+async function deleteStudents(p) {
+  const ids = [...new Set((p.ids || []).map(String))], refs = [...new Set(ids.map(classOf))].map(c => doc(db, 'roster', c));
+  if (!ids.length) fail('삭제할 학생을 선택해 주세요.');
+  let removed;
   await runTransaction(db, async t => {
-    const d = await t.get(ref); if (!d.exists()) return;
-    const s = { ...d.data().students }; delete s[p.id]; t.set(ref, { students: s });
+    removed = 0;
+    const out = [];
+    for (const ref of refs) {
+      const d = await t.get(ref); if (!d.exists()) continue;
+      const s = { ...d.data().students };
+      for (const id of ids) if (s[id]) { delete s[id]; removed++; }
+      out.push([ref, s]);
+    }
+    for (const [ref, s] of out) t.set(ref, { students: s });
   });
-  return { students: await loadStudents() };
+  return { students: await loadStudents(), removed };
 }
 
 /* ---------- 출결 ---------- */
@@ -226,10 +236,10 @@ async function opened(p) {
   return { day: await day(p.date) };
 }
 
-/** 이알리미에서 보냈다고 선생님이 직접 표시한 기록 */
+/** 이알리미 발송이나 통화를 했다고 선생님이 직접 표시한 기록 */
 async function notified(p) {
   const b = writeBatch(db);
-  for (const id of p.ids) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id, kind: p.kind === '정정' ? '정정' : '미출석', target: '이알리미', by: me });
+  for (const id of p.ids) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id, kind: p.kind === '정정' ? '정정' : '미출석', target: p.via === '전화' ? '전화' : '이알리미', by: me });
   await b.commit();
   return { day: await day(p.date) };
 }
@@ -284,5 +294,5 @@ async function csv(p) {
     ...rows.map(r => [r.date, r.period, r.cls + '반', r.total, r.absent.length, r.absent.map((id, i) => id + ' ' + r.names[i]).join(', '), r.by, r.at, r.edited, r.editedBy])].map(r => r.map(q).join(',')).join('\r\n') };
 }
 
-const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, notified, saveStudents, deleteStudent, saveSettings, csv };
+const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, notified, saveStudents, deleteStudents, saveSettings, csv };
 export const api = (a, p) => ACTIONS[a](p || {});
