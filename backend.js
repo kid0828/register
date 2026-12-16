@@ -165,8 +165,8 @@ async function deleteStudents(p) {
 async function day(date) {
   const on = c => getDocs(query(collection(db, c), where('date', '==', dateOk(date))));
   const [r, s] = await Promise.all([on('records'), on('sends')]), sessions = [], sent = {};
-  r.forEach(d => { const { periodId, period, cls, absent, by, at, edited } = d.data(); sessions.push({ periodId, period, cls, absent, by, at, edited }); });
-  s.forEach(d => { const x = d.data(); (sent[x.periodId + '|' + x.id] ||= []).push({ kind: x.kind, target: x.target }); });
+  r.forEach(d => { const { periodId, period, cls, absent, names, by, at, edited } = d.data(); sessions.push({ periodId, period, cls, absent, names: names || [], by, at, edited }); });
+  s.forEach(d => { const x = d.data(); (sent[x.periodId + '|' + x.id] ||= []).push({ kind: x.kind, target: x.target, job: x.job || '', who: x.who || '', at: x.at }); });
   return { date, sessions, sent };
 }
 const period = p => settings.periods.find(x => x.id === p.periodId) || (p.periodName ? { id: p.periodId, name: p.periodName } : fail('교시를 찾을 수 없습니다. 새로고침해 주세요.'));
@@ -221,7 +221,7 @@ function messages(list, date, pr, kind, targets) {
   }
   const fill = t => t.replace(/\{(학교|날짜|교시)\}/g, (_, k) => ({ 학교: settings.school, 날짜: Number(m) + '/' + Number(d), 교시: pr.name })[k]).replace(/\{(이름|학번)\}/g, '');
   const notice = {
-    kind, to: (targets || settings.targets).map(t => TARGET[t]), people: list.map(s => ({ id: s.id, name: s.name })),
+    kind, when: `${Number(m)}월 ${Number(d)}일 ${pr.name}에`, to: (targets || settings.targets).map(t => TARGET[t]), people: list.map(s => ({ id: s.id, name: s.name })),
     title: fill('[{학교}] {교시} 출결 ' + (kind === '정정' ? '정정 ' : '') + '안내'),
     body: kind === '정정' ? fill('{날짜} {교시} 출결이 출석으로 정정되었습니다.') : fill(settings.noticeText)
   };
@@ -242,6 +242,74 @@ async function notified(p) {
   for (const id of p.ids) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id, kind: p.kind === '정정' ? '정정' : '미출석', target: p.via === '전화' ? '전화' : '이알리미', by: me });
   await b.commit();
   return { day: await day(p.date) };
+}
+
+/* ---------- 피클 전화 작업함 ---------- */
+
+async function mailbox(body, box = settings) {
+  if (!box.pickleUrl || !box.pickleCode) fail('설정에서 피클 자동 전화를 먼저 연결해 주세요.');
+  let r;
+  try { r = await (await fetch(box.pickleUrl, { method: 'POST', body: JSON.stringify({ code: box.pickleCode, ...body }) })).json(); }
+  catch (e) { fail('피클 작업함의 응답을 받지 못했습니다. 이미 접수되었을 수 있으니 잠시 후 결과를 확인해 주세요. 계속되면 주소와 "모든 사용자" 권한을 확인해 주세요.'); }
+  if (!r.ok) fail(r.error || '피클 작업함 오류입니다.');
+  return r;
+}
+/** 전화 부탁. 작업함에는 번호와 전할 말만 가고 학생 이름과 학번은 가지 않습니다. 기록을 먼저 남겨 두 번 걸리는 일을 막습니다. */
+async function pickleCall(p) {
+  const calls = p.calls.map(c => ({ ...c, job: [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('') })), b = writeBatch(db);
+  for (const c of calls) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id: c.sid, kind: '미출석', target: '피클 전화', who: c.target, job: c.job, by: me });
+  await b.commit();
+  await mailbox({ action: 'add', calls: calls.map(c => ({ id: c.job, to: c.to, who: c.who, say: c.say })) });
+  return { day: await day(p.date) };
+}
+const pickleStatus = async p => (await mailbox({ action: 'status', ids: p.ids })).jobs;
+
+/* ---------- 연속 미출석 ---------- */
+
+const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
+/** 출결을 입력한 날만 세므로 주말과 휴일은 건너뜁니다. all=true 면 입력된 모든 교시를 빠진 날만 셉니다. */
+export function streaks(records, list, all) {
+  const byCls = {};
+  for (const r of records) ((byCls[r.cls] ||= {})[r.date] ||= []).push(r);
+  const out = [];
+  for (const s of list) {
+    const days = Object.entries(byCls[s.cls] || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    let run = [];
+    const close = now => { if (run.length >= 2) out.push({ id: s.id, now, days: run }); run = []; };
+    for (const [date, rs] of days) {
+      const miss = rs.filter(r => r.absent.includes(s.id));
+      if (all ? miss.length === rs.length : miss.length) run.push({ date, periods: miss.sort((a, b) => a.at < b.at ? -1 : 1).map(r => r.period), total: rs.length }); else close(false);
+    }
+    close(true);
+  }
+  return out.sort((a, b) => b.now - a.now || b.days.length - a.days.length || (a.id < b.id ? -1 : 1));
+}
+async function care(p) {
+  const from = addDays(today(), -Math.min(62, p.days || 14)), on = c => getDocs(query(collection(db, c), where('date', '>=', from), where('date', '<=', today())));
+  const [r, s] = await Promise.all([on('records'), on('sends')]), records = [], notes = {};
+  r.forEach(d => records.push(d.data()));
+  s.forEach(d => { const x = d.data(); if (x.kind === '상담') (notes[x.id] ||= []).push({ at: x.at, by: x.by, text: x.text }); });
+  for (const l of Object.values(notes)) l.sort((a, b) => a.at < b.at ? 1 : -1);
+  return { records, notes, from };
+}
+async function careNote(p) {
+  const text = String(p.text || '').trim().slice(0, 300);
+  if (!text) fail('메모를 입력해 주세요.');
+  const n = { at: stamp(), date: today(), periodId: '', id: p.id, kind: '상담', target: '메모', text, by: me };
+  await addDoc(collection(db, 'sends'), n);
+  return { at: n.at, by: me, text };
+}
+/** 연속 미출석 학생에게 보낼 내용 */
+function careMessage(p) {
+  const s = students.find(x => x.id === p.id) || fail('학생을 찾을 수 없습니다.');
+  const f = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)), k = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  const m = messages([s], today(), { id: 'care', name: '' }, '미출석', p.targets), span = `${f(p.from)}~${f(p.to)} ${p.count}일 연속`;
+  for (const x of m.items) x.text = `[${settings.school}] ${s.name} 학생, ${span} 미출석입니다. 담임선생님께 연락 바랍니다.`;
+  m.notice.when = `${k(p.from)}부터 ${k(p.to)}까지 ${p.count}일 연속`;
+  m.notice.title = `[${settings.school}] 출결 안내`;
+  m.notice.body = `${span} 미출석으로 확인되어 안내드립니다. 담임선생님께 연락 바랍니다.`;
+  return m;
 }
 
 /* ---------- 설정, 내려받기 ---------- */
@@ -277,6 +345,12 @@ async function saveSettings(p) {
   out.noticeText = String(s.noticeText).trim().slice(0, 500) || DEFAULTS.noticeText;
   if (/\{(이름|학번)\}/.test(out.noticeText)) fail('이알리미 안내문은 여러 명이 함께 받으므로 {이름}과 {학번}을 넣을 수 없습니다.');
   out.fixText = String(s.fixText).trim().slice(0, 500) || DEFAULTS.fixText;
+  out.pickleUrl = String(s.pickleUrl || '').trim(); out.pickleCode = String(s.pickleCode || '').trim();
+  if (out.pickleUrl || out.pickleCode) {
+    if (!/^https:\/\/script\.google\.com\/(a\/)?macros\/[\w./-]+\/exec$/.test(out.pickleUrl)) fail('피클 작업함 주소는 https://script.google.com 으로 시작해 /exec 로 끝나야 합니다.');
+    if (!out.pickleCode) fail('피클 연결 코드를 입력해 주세요.');
+    if (out.pickleUrl !== settings.pickleUrl || out.pickleCode !== settings.pickleCode) await mailbox({ action: 'ping' }, out);
+  }
   const allowed = [...new Set(s.allowed.map(e => e.trim()).filter(Boolean).map(address))];
   const b = writeBatch(db);
   b.set(doc(db, 'config', 'settings'), out);
@@ -294,5 +368,5 @@ async function csv(p) {
     ...rows.map(r => [r.date, r.period, r.cls + '반', r.total, r.absent.length, r.absent.map((id, i) => id + ' ' + r.names[i]).join(', '), r.by, r.at, r.edited, r.editedBy])].map(r => r.map(q).join(',')).join('\r\n') };
 }
 
-const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, notified, saveStudents, deleteStudents, saveSettings, csv };
+const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, notified, pickleCall, pickleStatus, care, careNote, careMessage: async p => careMessage(p), saveStudents, deleteStudents, saveSettings, csv };
 export const api = (a, p) => ACTIONS[a](p || {});
