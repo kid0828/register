@@ -134,19 +134,16 @@ textarea{min-height:110px;resize:vertical}
 <p class="card" id="noadmin" hidden>설정은 관리자만 바꿀 수 있습니다. 지금 적용된 내용은 아래와 같습니다.</p>
 <fieldset id="setbox" style="border:0;margin:0;padding:0">
 <section class="card"><h2>출결 체크 시간</h2><p class="sub">지금 시각에 맞는 교시가 자동으로 선택됩니다. 교시를 삭제해도 이미 입력한 출결은 남습니다.</p><div id="plist"></div><button type="button" id="padd" style="margin-top:10px">시간 추가</button></section>
-<section class="card"><h2>문자 보내기</h2>
-<p class="sub">출결 완료 후 학생별로 내용이 채워진 휴대폰 문자창을 엽니다. 요금은 본인 휴대폰 요금제를 따릅니다.</p>
-<p style="font-weight:500;margin-top:10px">기본으로 문자 받을 사람</p><div id="tg"></div>
+<section class="card"><h2>알림 보내기</h2>
+<p style="font-weight:500;margin-top:10px">기본으로 알림 받을 사람</p><div id="tg"></div>
 <label class="f">학교 이름<input id="school"></label>
-<label class="f">미출석 문자<textarea id="t1"></textarea></label><p class="sub" id="b1"></p>
 <label class="f">이알리미 안내문<textarea id="t3"></textarea></label><p class="sub">여러 명이 함께 받으므로 이름은 넣지 않습니다.</p>
-<label class="f">정정 문자<textarea id="t2"></textarea></label><p class="sub" id="b2"></p>
 <p class="sub">{학교} {이름} {학번} {날짜} {교시}는 보낼 때 실제 값으로 바뀝니다.</p></section>
 <section class="card" id="pkbox"><h2>피클 자동 전화</h2><p class="sub">연결하면 "피클로 전화하기"를 누를 때 붙여넣기 없이 피클에게 바로 전달됩니다. 이 앱을 쓰는 선생님 모두의 전화가 연결한 사람의 피클로 걸립니다. 쓰지 않으려면 비워 두세요.</p>
 <label class="f">작업함 주소<input id="pu" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label><label class="f">연결 코드<input id="pc" type="password" autocomplete="new-password"></label></section>
 <section class="card" id="allowbox"><h2>사용할 선생님</h2><p class="sub">한 줄에 한 계정씩 적으면 그 계정만 들어올 수 있습니다. 비워 두면 학교 계정을 가진 모두가 들어옵니다. 학생에게도 같은 주소의 계정이 있다면 꼭 적어 주세요.</p><label class="f">허용 계정<textarea id="allowed"></textarea></label></section>
 <button class="main" id="setsave" type="button">설정 저장</button></fieldset>
-<p class="sub" style="margin-top:14px">버전 12-16 다</p>
+<p class="sub" style="margin-top:14px">버전 12-16 라</p>
 <section class="card" style="margin-top:16px"><h2>출결 기록 내려받기</h2><p class="sub">기간을 정하면 엑셀에서 열 수 있는 CSV 파일로 저장합니다.</p><div class="fields"><label>시작일<input type="date" id="c1"></label><label>종료일<input type="date" id="c2"></label></div><button id="csv">내려받기</button></section>
 </main>
 <main id="login" class="wrap" hidden>
@@ -158,7 +155,7 @@ textarea{min-height:110px;resize:vertical}
 <p class="bad" id="lmsg" role="status" style="margin-top:10px"></p>
 <button class="main" id="lgo">로그인</button></form>
 <div class="row" style="margin-top:8px"><button class="text" id="ljoin">처음 가입</button><button class="text" id="lreset">비밀번호 재설정</button></div>
-<p class="sub" style="margin-top:8px">처음이라면 아이디와 새로 쓸 비밀번호(8자 이상)를 적고 <b>처음 가입</b>을 누르세요. 학교 메일로 온 확인 링크를 누르면 로그인할 수 있습니다. 학교 메일 비밀번호와 다르게 정해 주세요.</p><p class="sub" style="margin-top:8px">버전 12-16 다</p></div>
+<p class="sub" style="margin-top:8px">처음이라면 아이디와 새로 쓸 비밀번호(8자 이상)를 적고 <b>처음 가입</b>을 누르세요. 학교 메일로 온 확인 링크를 누르면 로그인할 수 있습니다. 학교 메일 비밀번호와 다르게 정해 주세요.</p><p class="sub" style="margin-top:8px">버전 12-16 라</p></div>
 </main>
 <p id="loading" class="wrap" style="padding-block:40px">불러오는 중입니다…</p>
 
@@ -181,7 +178,7 @@ a.sms{display:inline-flex;align-items:center;min-height:44px;background:var(--da
 
 <script type="module">
 {
-let B=null;try{B=await import("./backend.js?v=1216c")}catch(e){console.error(e)}
+let B=null;try{B=await import("./backend.js?v=1216d")}catch(e){console.error(e)}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TL={student:'학생',parent:'부모님',teacher:'담임'};
@@ -269,7 +266,7 @@ dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('dlgin').addEventListener('click',e=>{if(e.target.closest('[data-x]')&&!busy)dlg.close()});
 const picks=(name,on)=>Object.keys(TL).map(t=>`<label class="check"><input type="checkbox" name="${name}" value="${t}" ${on.includes(t)?'checked':''}>${TL[t]}</label>`).join('');
 const picked=n=>[...document.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value);
-const WAYS={ealimi:'이알리미',sms:'문자',pickle:'피클로 전화하기'};
+const WAYS={ealimi:'이알리미',pickle:'피클로 전화하기'};
 let way=WAYS[mem.get('way')]?mem.get('way'):'ealimi';
 const ways=()=>`<p style="font-weight:500;margin-top:8px">보내는 방법</p><div class="way">${Object.entries(WAYS).map(([k,v])=>`<label class="check"><input type="radio" name="way" value="${k}" ${k===way?'checked':''}>${v}</label>`).join('')}</div><p style="font-weight:500">받을 사람</p>`;
 const setWay=v=>{if(WAYS[v]){way=v;mem.set('way',v)}};
@@ -281,7 +278,7 @@ $('done').onclick=()=>{
   open(`<h2>${esc(clsName(cls)||'전체')} ${esc(pname())} 출결을 완료할까요?</h2>${day.date!==S.today?`<p class="bad">${day.date} 지난 날짜의 출결입니다.</p>`:''}
    ${out.length?`<p style="margin-top:8px">미출석 ${out.length}명</p><div class="names">${out.map(s=>`<span>${esc(s.name)}</span>`).join('')}</div>
    <label class="check"><input type="checkbox" id="do" checked>미출석 알림 보내기</label>${ways()}<div>${picks('tg',S.settings.targets)}</div>
-   <p class="sub">완료하면 고른 방법의 보내기 화면이 나옵니다.</p>`:'<p style="margin-top:8px">모두 출석입니다. 보낼 문자는 없습니다.</p>'}
+   <p class="sub">완료하면 고른 방법의 보내기 화면이 나옵니다.</p>`:'<p style="margin-top:8px">모두 출석입니다. 보낼 알림은 없습니다.</p>'}
    <div class="foot"><button data-x>돌아가기</button><button class="red" id="go">완료</button></div>`);
   $('go').onclick=e=>work(e.target,async()=>{
     const targets=out.length&&$('do').checked?picked('tg'):[];
@@ -316,20 +313,28 @@ const android=/Android/.test(navigator.userAgent);
 const PKSTORE=android?'https://play.google.com/store/apps/details?id=com.pickle.client':'https://apps.apple.com/kr/app/id6795790129';
 /* pickle.com 의 앱 연결 주소(/u/). 휴대폰에서는 홈페이지 대신 피클 앱이 열립니다. PC에는 열 앱이 없습니다. */
 const PKAPP=android?`intent://pickle.com/u/#Intent;scheme=https;package=com.pickle.client;S.browser_fallback_url=${encodeURIComponent(PKSTORE)};end`:ios?'https://pickle.com/u/':'';
-const whoName=t=>t==='parent'?'학부모님':'학생 본인';
-const say=(t,when)=>`${S.settings.school}에서 연락드립니다. ${when} ${t==='parent'?'자녀분의 ':''}출석이 확인되지 않았습니다. 담임선생님께 연락 부탁드립니다.`;
+const whoName=t=>({student:'학생 본인',parent:'학부모님',teacher:'담임선생님'})[t];
+/* 담임에게는 이름 대신 반과 인원만 전합니다. n: 이번에 알릴 학생 학번들 */
+const say=(x,when,n=x.ids)=>{
+  if(x.target!=='teacher')return `${S.settings.school}에서 연락드립니다. ${when} ${x.target==='parent'?'자녀분의 ':''}출석이 확인되지 않았습니다. 담임선생님께 연락 부탁드립니다.`;
+  const c=[...new Set(n.map(i=>S.students.find(s=>s.id===i)?.cls))],k=c.length===1&&/^\d-\d+$/.test(c[0])?clsName(c[0]):'담당';
+  return `${S.settings.school} 출결 안내입니다. ${when} ${k} 학생 ${n.length}명의 출석이 확인되지 않았습니다. 출결체크에서 학생을 확인해 주세요.`};
+/* 전화 한 통씩의 목록. 담임 번호가 같은 학생들은 한 통으로 묶습니다. */
+function callList(items){const out=[];
+  for(const x of items){const g=x.target==='teacher'&&out.find(y=>y.target==='teacher'&&y.to===x.to);
+    if(g)g.ids.push(x.id);else out.push({target:x.target,to:x.to,label:x.label,first:x.name,ids:[x.id]})}
+  for(const x of out)x.name=x.target!=='teacher'?x.first:x.ids.length>1?`${x.first} 외 ${x.ids.length-1}명`:x.first;
+  return out}
 /* 피클에 붙여넣을 부탁 글. 외부 AI로 전달되므로 학생 이름과 학번은 넣지 않습니다. */
 const ask=(l,when)=>`${l.length>1?`아래 ${l.length}곳에 순서대로 전화를 한 번씩 걸어 줘.`:'아래 번호로 전화를 한 번만 걸어 줘.'} 걸기 전에 번호를 보여 주고 내 확인을 받아 줘.
 
-${l.map((x,i)=>`${i+1}. ${tel(x.to)} (${whoName(x.target)})`).join('\n')}
+${l.map((x,i)=>`${i+1}. ${tel(x.to)} (${whoName(x.target)})\n전할 말: "${say(x,when)}"`).join('\n\n')}
 
-${['parent','student'].filter(t=>l.some(x=>x.target===t)).map(t=>`${t==='parent'?'학부모님께':'학생에게'} 전할 말: "${say(t,when)}"`).join('\n')}
-
-이 말만 전하고 다른 정보는 묻거나 추측하지 말아 줘. 받지 않으면 다시 걸지 말고 나에게 알려 줘. 모두 끝나면 번호별 결과를 요약해 줘.`;
+적힌 말만 전하고 다른 정보는 묻거나 추측하지 말아 줘. 받지 않으면 다시 걸지 말고 나에게 알려 줘. 모두 끝나면 번호별 결과를 요약해 줘.`;
 function after(m,want,note,at0){
   if(!want||!m||!m.notice.people.length){dlg.close();toast(note||'저장했습니다.');return}
   const at=at0||{date:day.date,periodId:period};
-  const fix=m.notice.kind==='정정',keys=Object.keys(WAYS).filter(k=>!fix||k!=='pickle'),calls=m.items.filter(x=>x.target!=='teacher'),ids=m.notice.people.map(x=>x.id);
+  const fix=m.notice.kind==='정정',keys=Object.keys(WAYS).filter(k=>!fix||k!=='pickle'),calls=callList(m.items),ids=m.notice.people.map(x=>x.id);
   const miss=m.missing.length?`<p class="bad" style="margin-top:10px">번호가 없어 제외: ${esc(m.missing.join(', '))}</p>`:'';
   const box={
     ealimi:()=>`<p class="sub">이알리미에서 고를 사람 (${esc(m.notice.to.join(', '))})</p><div class="names">${m.notice.people.map(x=>`<span>${esc(x.id)} ${esc(x.name)}</span>`).join('')}</div>
@@ -338,9 +343,7 @@ function after(m,want,note,at0){
      <div class="row" style="margin-top:8px"><button id="ct">제목 복사</button><button id="cb">내용 복사</button></div>
      <p class="sub" style="margin-top:8px">이알리미에서 위 학생만 고르고 내용을 붙여넣은 뒤 발송을 눌러야 전달됩니다.</p>
      <button id="sentall" style="margin-top:8px">보냈음으로 표시</button>`,
-    sms:()=>`<p class="sub">문자앱이 열리면 <b>전송을 눌러야</b> 발송됩니다.</p>
-     ${m.items.map((x,i)=>`<div class="msg"><b>${esc(x.name)} · ${esc(x.label)} ${esc(tel(x.to))}</b><p>${esc(x.text)}</p><div class="row"><a class="sms" data-i="${i}" href="sms:${esc(x.to)}${ios?'&':'?'}body=${encodeURIComponent(x.text)}">문자앱 열기</a><button data-copy="${i}">내용 복사</button></div></div>`).join('')}${miss}`,
-    pickle:()=>!calls.length?`<p class="bad">걸 수 있는 번호가 없습니다. 받을 사람에서 학생이나 부모님을 고르고, 번호가 등록되어 있는지 확인해 주세요.</p>${miss}`:S.settings.pickleUrl?pkAuto():`<p>① 아래 버튼을 누르면 부탁할 글이 <b>복사</b>${PKAPP?'되고 피클 앱이 열립니다':'됩니다'}.<br>② ${PKAPP?'':'휴대폰의 '}피클 <b>대화창에 붙여넣고 보내기</b>를 눌러 주세요.</p>
+    pickle:()=>!calls.length?`<p class="bad">걸 수 있는 번호가 없습니다. 받을 사람을 고르고, 번호가 등록되어 있는지 확인해 주세요.</p>${miss}`:S.settings.pickleUrl?pkAuto():`<p>① 아래 버튼을 누르면 부탁할 글이 <b>복사</b>${PKAPP?'되고 피클 앱이 열립니다':'됩니다'}.<br>② ${PKAPP?'':'휴대폰의 '}피클 <b>대화창에 붙여넣고 보내기</b>를 눌러 주세요.</p>
      ${PKAPP?`<a class="sms" id="pkgo" href="${esc(PKAPP)}">피클로 전화하기 (${calls.length}통)</a>`:`<p class="bad" style="margin-top:8px">PC에서는 피클 앱을 열 수 없습니다.</p><button class="main" id="pkgo" style="margin-top:8px">글 복사 (${calls.length}통)</button>`}
      <p class="sub" style="margin-top:8px"><b>붙여넣기 없이 버튼 한 번으로 걸려면</b> 관리자가 설정에서 "피클 자동 전화"를 연결해 주세요.</p>
      <label class="f">피클에게 보낼 글<textarea id="pk">${esc(ask(calls,m.notice.when))}</textarea></label>
@@ -351,38 +354,37 @@ function after(m,want,note,at0){
   /* 자동 전화: 작업함에 부탁을 넣고 결과를 보여 줍니다. */
   const callRow=(x,st)=>`<div class="row call"><span>${esc(x.name)} · ${esc(x.label)}<br><b>${esc(tel(x.to))}</b>${st?`<br>${st}`:''}</span><a class="sms" href="tel:${esc(x.to)}">직접 전화</a></div>`;
   const st={},ST={pending:'피클이 확인하기를 기다리는 중',running:'통화 중',done:'통화 완료',failed:'통화하지 못함',missing:'접수되지 않음'};let checked=false;
-  const jobOf=x=>(day.sent[at.periodId+'|'+x.id]||[]).filter(j=>j.job&&j.who===x.target).sort((a,b)=>a.at<b.at?1:-1)[0];
-  const stateOf=x=>{const j=jobOf(x);return !j?null:st[j.job]||{status:checked?'missing':'',reply:''}};
-  const todo=()=>calls.filter(x=>{const s=stateOf(x);return !s||s.status==='failed'||s.status==='missing'});
+  const jobFor=(x,id)=>(day.sent[at.periodId+'|'+id]||[]).filter(j=>j.job&&j.who===x.target).sort((a,b)=>a.at<b.at?1:-1)[0];
+  const stFor=(x,id)=>{const j=jobFor(x,id);return !j?null:st[j.job]||{status:checked?'missing':'',reply:''}};
+  const need=x=>x.ids.filter(id=>{const s=stFor(x,id);return !s||s.status==='failed'||s.status==='missing'});
+  const stateOf=x=>{const n=need(x);return stFor(x,n[0]??x.ids[0])};
+  const jobsOf=x=>x.ids.map(id=>jobFor(x,id)).filter(Boolean).map(j=>j.job);
+  const todo=()=>calls.filter(x=>need(x).length);
   function pkAuto(){const n=todo().length,wait=calls.some(x=>['pending','running',''].includes(stateOf(x)?.status));
-    return `<p>버튼을 누르면 피클에게 전화를 맡깁니다. 피클은 보통 5분 안에 확인하고 전화를 겁니다.</p>
+    return `<p>버튼을 누르면 피클에게 전화를 맡깁니다. 피클이 30분마다 확인해 전화를 겁니다.</p>
      <button class="red" id="pksend" style="width:100%;min-height:52px;margin-top:10px" ${n?'':'disabled'}>${n?`피클로 전화하기 (${n}통)`:wait?'피클에게 맡겼습니다':'모두 통화했습니다'}</button>
-     <p class="sub" style="margin-top:8px">전할 말: "${esc(say(calls[0].target,m.notice.when))}"</p>
+     <p class="sub" style="margin-top:8px">${[...new Set(calls.map(x=>`${whoName(x.target)}께`.replace('본인께','본인에게')+` 전할 말: "${say(x,m.notice.when,need(x).length?need(x):x.ids)}"`))].map(esc).join('<br>')}</p>
      <div style="margin-top:8px">${calls.map(x=>{const s=stateOf(x);return callRow(x,s?`<span class="${s.status==='failed'||s.status==='missing'?'bad':'sub'}">${esc(ST[s.status]||s.status||'결과 확인 중')}${s.reply?': '+esc(s.reply):''}</span>`:'')}).join('')}</div>${miss}
-     <div class="row" style="margin-top:8px">${calls.some(jobOf)?'<button id="pkcheck">결과 새로고침</button>':''}${PKAPP?`<a class="sms" style="background:#fff;color:inherit;border:1px solid var(--line)" href="${esc(PKAPP)}">피클 앱 열기</a>`:''}</div>
+     <div class="row" style="margin-top:8px">${calls.some(x=>jobsOf(x).length)?'<button id="pkcheck">결과 새로고침</button>':''}${PKAPP?`<a class="sms" style="background:#fff;color:inherit;border:1px solid var(--line)" href="${esc(PKAPP)}">피클 앱 열기</a>`:''}</div>
      <p class="sub" style="margin-top:8px">급하면 피클에게 "작업함 지금 확인해 줘"라고 말하세요. 부탁한 뒤 2시간이 지나면 걸지 않습니다.</p>`}
   let seq=0;
   const alive=()=>dlg.open&&$('tabs')===mine;
-  async function pkCheck(quiet){const js=calls.map(jobOf).filter(Boolean).map(j=>j.job);if(!js.length)return;const n=++seq;
+  async function pkCheck(quiet){const js=[...new Set(calls.flatMap(jobsOf))];if(!js.length)return;const n=++seq;
     try{const r=await call('pickleStatus',{ids:js});if(n!==seq||!alive())return;for(const k in st)delete st[k];for(const x of r)st[x.id]=x;checked=true;if(way==='pickle')tab('pickle')}catch(e){if(!quiet&&alive())toast(B.explain(e),6000)}}
   let mine=null;
   const copy=t=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';dlg.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();
     toast(ok?'복사했습니다. 붙여넣어 주세요.':'복사하지 못했습니다. 글을 길게 눌러 복사해 주세요.');return ok};
   const on=(id,fn)=>{if($(id))$(id).onclick=fn};
-  const opened=new Set();
   function tab(k){
     document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.w===k));
     $('pane').innerHTML=box[k]();
     on('eago',()=>copy($('n2').value));on('ct',()=>copy($('n1').value));on('cb',()=>copy($('n2').value));
     on('pkgo',()=>copy($('pk').value));on('pkcheck',()=>pkCheck());
     on('pksend',e=>work(e.target,async()=>{const l=todo();let err;
-      try{const r=await call('pickleCall',{...at,calls:l.map(x=>({sid:x.id,target:x.target,to:x.to,who:whoName(x.target),say:say(x.target,m.notice.when)}))});if(day.date===at.date)day=r.day}
+      try{const r=await call('pickleCall',{...at,calls:l.map(x=>{const n=need(x);return{sids:n,target:x.target,to:x.to,who:whoName(x.target),say:say(x,m.notice.when,n)}})});if(day.date===at.date)day=r.day}
       catch(x){err=x;try{const d=await call('day',{date:at.date});if(day.date===at.date)day=d}catch(_){}}
       checked=false;await pkCheck(true);if(alive())tab('pickle');if(err)throw err;toast(`피클에게 ${l.length}통을 맡겼습니다.`)}));
     on('sentall',e=>work(e.target,async()=>{const r=await call('notified',{...at,ids,kind:m.notice.kind,via:k==='pickle'?'전화':''});if(day.date===at.date)day=r.day;dlg.close();toast('알림을 처리한 것으로 표시했습니다.')}));
-    $('pane').querySelectorAll('[data-i]').forEach(a=>{const used=()=>{a.classList.add('used');a.textContent='열었음 (다시 열기)'};if(opened.has(a.dataset.i))used();
-      a.onclick=()=>{if(opened.has(a.dataset.i))return;opened.add(a.dataset.i);const x=m.items[a.dataset.i];used();call('opened',{...at,id:x.id,target:x.target,kind:x.kind}).then(r=>{if(day.date===at.date){day=r.day;render()}}).catch(()=>{})}});
-    $('pane').querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(m.items[b.dataset.copy].text));
   }
   open(`<h2>${fix?'정정 알림 보내기':`미출석 ${ids.length}명에게 알리기`}</h2><p class="sub">${esc(note||'출결은 저장되었습니다.')}</p>
    <div id="tabs" role="tablist">${keys.map(k=>`<button role="tab" data-w="${k}">${WAYS[k]}</button>`).join('')}</div><section id="pane" style="margin-top:12px"></section>
@@ -487,18 +489,15 @@ $('bulkgo').onclick=e=>work(e.target,async()=>{
   const r=await call('saveStudents',{list});S.students=r.students;$('bulk').value='';people();toast(`새로 등록 ${r.added}명, 수정 ${r.updated}명`)});
 
 /* ---------- 설정 ---------- */
-const bytes=t=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>127?2:1),0);
-function sizes(){for(const[a,b]of[['t1','b1'],['t2','b2']]){const t=$(a).value.replace(/\{학교\}/g,$('school').value).replace(/\{이름\}/g,'김혜원').replace(/\{학번\}/g,'30215').replace(/\{날짜\}/g,'12/15').replace(/\{교시\}/g,'3교시'),n=bytes(t);$(b).textContent=`예: ${t} (${n}바이트, ${n>90?'장문':'단문'} 요금)`}}
 function plist(){$('plist').innerHTML=pers.map((p,i)=>`<div class="per"><input id="pn${i}" data-k="name" data-i="${i}" value="${esc(p.name)}" aria-label="교시 이름"><input id="pt${i}" type="time" data-k="start" data-i="${i}" value="${esc(p.start)}" aria-label="시작 시각"><button type="button" data-d="${i}">삭제</button></div>`).join('')}
 function fillSet(){const s=S.settings;pers=s.periods.map(p=>({...p}));plist();$('tg').innerHTML=picks('stg',s.targets);
-  $('school').value=s.school;$('t1').value=s.absentText;$('t2').value=s.fixText;$('t3').value=s.noticeText;$('pu').value=s.pickleUrl||'';$('pc').value=s.pickleCode||'';$('pkbox').hidden=!S.admin;$('allowed').value=(s.allowed||[]).join('\n');
-  $('setbox').disabled=!S.admin;$('noadmin').hidden=S.admin;$('allowbox').hidden=!S.admin;$('setsave').hidden=!S.admin;sizes()}
+  $('school').value=s.school;$('t3').value=s.noticeText;$('pu').value=s.pickleUrl||'';$('pc').value=s.pickleCode||'';$('pkbox').hidden=!S.admin;$('allowed').value=(s.allowed||[]).join('\n');
+  $('setbox').disabled=!S.admin;$('noadmin').hidden=S.admin;$('allowbox').hidden=!S.admin;$('setsave').hidden=!S.admin}
 $('plist').oninput=e=>{const d=e.target.dataset;if(d.k)pers[d.i][d.k]=e.target.value};
 $('plist').onclick=e=>{const d=e.target.dataset.d;if(d!==undefined){pers.splice(d,1);plist()}};
 $('padd').onclick=()=>{const l=pers[pers.length-1]?.start||'08:00',h=Math.min(23,+l.slice(0,2)+1);pers.push({id:'p'+Date.now().toString(36),name:`${pers.length+1}교시`,start:String(h).padStart(2,'0')+l.slice(2)});plist()};
-$('setbox').addEventListener('input',sizes);
 $('setsave').onclick=e=>work(e.target,async()=>{
-  const r=await call('saveSettings',{settings:{school:$('school').value,periods:pers,targets:picked('stg'),absentText:$('t1').value,fixText:$('t2').value,noticeText:$('t3').value,pickleUrl:$('pu').value,pickleCode:$('pc').value,allowed:$('allowed').value.split(/[\n,]/)}});
+  const r=await call('saveSettings',{settings:{school:$('school').value,periods:pers,targets:picked('stg'),noticeText:$('t3').value,pickleUrl:$('pu').value,pickleCode:$('pc').value,allowed:$('allowed').value.split(/[\n,]/)}});
   S.settings=r.settings;fillSet();toast('설정을 저장했습니다.')});
 
 /* ---------- 시작 ---------- */

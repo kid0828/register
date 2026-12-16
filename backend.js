@@ -25,9 +25,7 @@ const DEFAULTS = {
   periods: [['p1', '1교시', '08:30'], ['p2', '2교시', '09:30'], ['p3', '3교시', '10:30'], ['p4', '4교시', '11:30'],
     ['p5', '5교시', '13:20'], ['p6', '6교시', '14:20'], ['p7', '7교시', '15:20']].map(([id, name, start]) => ({ id, name, start })),
   targets: ['student'],
-  absentText: '[{학교}] {이름} 학생, {날짜} {교시} 미출석입니다. 담임선생님께 연락 바랍니다.',
-  noticeText: '{날짜} {교시} 미출석으로 확인되어 안내드립니다. 담임선생님께 연락 바랍니다.',   // 이알리미용: 여러 명이 함께 받으므로 이름을 넣지 않음
-  fixText: '[{학교}] {이름} 학생, {날짜} {교시} 출석으로 정정되었습니다.'
+  noticeText: '{날짜} {교시} 미출석으로 확인되어 안내드립니다. 담임선생님께 연락 바랍니다.'   // 이알리미용: 여러 명이 함께 받으므로 이름을 넣지 않음
 };
 let me = '', access = null, settings = null, students = [];
 
@@ -212,11 +210,9 @@ async function correct(p) {
 function messages(list, date, pr, kind, targets) {
   const items = [], missing = [], [, m, d] = date.split('-');
   for (const s of list) {
-    const map = { 학교: settings.school, 이름: s.name, 학번: s.id, 날짜: Number(m) + '/' + Number(d), 교시: pr.name };
-    const text = (kind === '정정' ? settings.fixText : settings.absentText).replace(/\{(학교|이름|학번|날짜|교시)\}/g, (_, k) => map[k]);
     for (const t of targets || settings.targets) {
       const to = t === 'student' ? s.phone : s[t];
-      if (to) items.push({ id: s.id, name: s.name, target: t, label: TARGET[t], to, text, kind }); else missing.push(`${s.name} (${TARGET[t]})`);
+      if (to) items.push({ id: s.id, name: s.name, target: t, label: TARGET[t], to, kind }); else missing.push(`${s.name} (${TARGET[t]})`);
     }
   }
   const fill = t => t.replace(/\{(학교|날짜|교시)\}/g, (_, k) => ({ 학교: settings.school, 날짜: Number(m) + '/' + Number(d), 교시: pr.name })[k]).replace(/\{(이름|학번)\}/g, '');
@@ -231,11 +227,6 @@ async function send(p) {
   const d = await day(p.date), pr = period(p), out = new Set(d.sessions.filter(s => s.periodId === pr.id).flatMap(s => s.absent));
   return { day: d, messages: messages(students.filter(s => p.ids.includes(s.id) && out.has(s.id)), p.date, pr, '미출석', p.targets) };
 }
-async function opened(p) {
-  await addDoc(collection(db, 'sends'), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id: p.id, kind: p.kind === '정정' ? '정정' : '미출석', target: TARGET[p.target], by: me });
-  return { day: await day(p.date) };
-}
-
 /** 이알리미 발송이나 통화를 했다고 선생님이 직접 표시한 기록 */
 async function notified(p) {
   const b = writeBatch(db);
@@ -257,7 +248,7 @@ async function mailbox(body, box = settings) {
 /** 전화 부탁. 작업함에는 번호와 전할 말만 가고 학생 이름과 학번은 가지 않습니다. 기록을 먼저 남겨 두 번 걸리는 일을 막습니다. */
 async function pickleCall(p) {
   const calls = p.calls.map(c => ({ ...c, job: [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('') })), b = writeBatch(db);
-  for (const c of calls) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id: c.sid, kind: '미출석', target: '피클 전화', who: c.target, job: c.job, by: me });
+  for (const c of calls) for (const id of c.sids) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id, kind: '미출석', target: '피클 전화', who: c.target, job: c.job, by: me });
   await b.commit();
   await mailbox({ action: 'add', calls: calls.map(c => ({ id: c.job, to: c.to, who: c.who, say: c.say })) });
   return { day: await day(p.date) };
@@ -305,7 +296,6 @@ function careMessage(p) {
   const s = students.find(x => x.id === p.id) || fail('학생을 찾을 수 없습니다.');
   const f = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)), k = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
   const m = messages([s], today(), { id: 'care', name: '' }, '미출석', p.targets), span = `${f(p.from)}~${f(p.to)} ${p.count}일 연속`;
-  for (const x of m.items) x.text = `[${settings.school}] ${s.name} 학생, ${span} 미출석입니다. 담임선생님께 연락 바랍니다.`;
   m.notice.when = `${k(p.from)}부터 ${k(p.to)}까지 ${p.count}일 연속`;
   m.notice.title = `[${settings.school}] 출결 안내`;
   m.notice.body = `${span} 미출석으로 확인되어 안내드립니다. 담임선생님께 연락 바랍니다.`;
@@ -341,10 +331,8 @@ async function saveSettings(p) {
   if (!out.periods.length) fail('교시를 하나 이상 남겨 주세요.');
   out.targets = s.targets.filter(t => TARGET[t]);
   if (!out.targets.length) fail('문자 받을 사람을 한 명 이상 선택해 주세요.');
-  out.absentText = String(s.absentText).trim().slice(0, 500) || DEFAULTS.absentText;
   out.noticeText = String(s.noticeText).trim().slice(0, 500) || DEFAULTS.noticeText;
   if (/\{(이름|학번)\}/.test(out.noticeText)) fail('이알리미 안내문은 여러 명이 함께 받으므로 {이름}과 {학번}을 넣을 수 없습니다.');
-  out.fixText = String(s.fixText).trim().slice(0, 500) || DEFAULTS.fixText;
   out.pickleUrl = String(s.pickleUrl || '').trim(); out.pickleCode = String(s.pickleCode || '').trim();
   if (out.pickleUrl || out.pickleCode) {
     if (!/^https:\/\/script\.google\.com\/(a\/)?macros\/[\w./-]+\/exec$/.test(out.pickleUrl)) fail('피클 작업함 주소는 https://script.google.com 으로 시작해 /exec 로 끝나야 합니다.');
@@ -368,5 +356,5 @@ async function csv(p) {
     ...rows.map(r => [r.date, r.period, r.cls + '반', r.total, r.absent.length, r.absent.map((id, i) => id + ' ' + r.names[i]).join(', '), r.by, r.at, r.edited, r.editedBy])].map(r => r.map(q).join(',')).join('\r\n') };
 }
 
-const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, opened, notified, pickleCall, pickleStatus, care, careNote, careMessage: async p => careMessage(p), saveStudents, deleteStudents, saveSettings, csv };
+const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, notified, pickleCall, pickleStatus, care, careNote, careMessage: async p => careMessage(p), saveStudents, deleteStudents, saveSettings, csv };
 export const api = (a, p) => ACTIONS[a](p || {});
