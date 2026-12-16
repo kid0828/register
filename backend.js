@@ -22,6 +22,7 @@ const TARGET = { student: '학생', parent: '부모님', teacher: '담임' };
 export const EALIMI = 'https://www.ealimi.com/';
 const DEFAULTS = {
   school: '혜원여고',
+  callSchool: '혜원여자고등학교',      // 피클이 전화로 말할 이름
   periods: [['p1', '1교시', '08:30'], ['p2', '2교시', '09:30'], ['p3', '3교시', '10:30'], ['p4', '4교시', '11:30'],
     ['p5', '5교시', '13:20'], ['p6', '6교시', '14:20'], ['p7', '7교시', '15:20']].map(([id, name, start]) => ({ id, name, start })),
   targets: ['student'],
@@ -245,7 +246,7 @@ async function mailbox(body, box = settings) {
   if (!r.ok) fail(r.error || '피클 작업함 오류입니다.');
   return r;
 }
-/** 전화 부탁. 작업함에는 번호와 전할 말만 가고 학생 이름과 학번은 가지 않습니다. 기록을 먼저 남겨 두 번 걸리는 일을 막습니다. */
+/** 전화 부탁. 작업함에는 번호와 전할 말(학생 이름 포함)이 가고 학번은 가지 않습니다. 기록을 먼저 남겨 두 번 걸리는 일을 막습니다. */
 async function pickleCall(p) {
   const calls = p.calls.map(c => ({ ...c, job: [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('') })), b = writeBatch(db);
   for (const c of calls) for (const id of c.sids) b.set(doc(collection(db, 'sends')), { at: stamp(), date: dateOk(p.date), periodId: p.periodId, id, kind: '미출석', target: '피클 전화', who: c.target, job: c.job, by: me });
@@ -333,6 +334,7 @@ async function saveSettings(p) {
   if (!out.targets.length) fail('문자 받을 사람을 한 명 이상 선택해 주세요.');
   out.noticeText = String(s.noticeText).trim().slice(0, 500) || DEFAULTS.noticeText;
   if (/\{(이름|학번)\}/.test(out.noticeText)) fail('이알리미 안내문은 여러 명이 함께 받으므로 {이름}과 {학번}을 넣을 수 없습니다.');
+  out.callSchool = String(s.callSchool || '').trim().slice(0, 30) || DEFAULTS.callSchool;
   out.pickleUrl = String(s.pickleUrl || '').trim(); out.pickleCode = String(s.pickleCode || '').trim();
   if (out.pickleUrl || out.pickleCode) {
     if (!/^https:\/\/script\.google\.com\/(a\/)?macros\/[\w./-]+\/exec$/.test(out.pickleUrl)) fail('피클 작업함 주소는 https://script.google.com 으로 시작해 /exec 로 끝나야 합니다.');
