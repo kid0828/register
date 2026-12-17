@@ -1,439 +1,210 @@
 /**
- * 출결체크 시스템 - 서버 코드 (Google Apps Script)
- * Apps Script 프로젝트의 Code.gs 에 전체를 붙여넣으세요.
+ * 피클 전화 작업함 (Google Apps Script)
+ * 출결체크가 보낸 전화 부탁을 이 시트에 적고, 피클이 시트를 확인해 전화를 겁니다.
+ * 처음 한 번 setup 을 실행하면 '안내' 탭에 연결 코드와 피클에게 보낼 글이 생깁니다.
+ * 구글 드라이브를 연결하지 않아도, 피클이 웹 주소를 열어 부탁을 확인할 수 있습니다.
  */
-
-var DOMAIN = 'hyewon.sen.hs.kr';   // 이 도메인의 계정만 로그인할 수 있습니다.
+var HEAD = ['Id', 'Task', 'Status', 'Category', 'Reply', 'Result', 'CreatedAt', 'UpdatedAt'];
 var TZ = 'Asia/Seoul';
+/** 전화마다 함께 적히는 통화 방법 */
+var HOW = '상대가 전화를 받으면 "전할 말"을 한 번만 끝까지 말하고, 대답을 기다리거나 질문하지 말고 바로 전화를 끊어. 상대가 말을 걸어도 대화를 이어 가지 마.';
+var STALE_MIN = 120;   // 이 시간(분)이 지나도록 걸지 않은 전화는 취소합니다.
 
-var SHEETS = {
-  students: { name: '학생', head: ['학번', '성명', '전화번호', '부모님 전화번호', '담임 전화번호'] },
-  records:  { name: '출결', head: ['날짜', '교시ID', '교시', '반', '미출석 학번', '미출석 명단', '미출석 수', '전체 수', '입력자', '입력시각', '마지막 정정'] },
-  edits:    { name: '정정기록', head: ['시각', '날짜', '교시', '학번', '성명', '이전', '이후', '정정자'] },
-  sends:    { name: '문자기록', head: ['시각', '날짜', '교시ID', '교시', '학번', '성명', '종류', '대상', '방식', '결과', '보낸 사람'] }
-};
-
-var TARGET_LABEL = { student: '학생', parent: '부모님', teacher: '담임' };
-
-var DEFAULTS = {
-  school: '혜원여고',
-  periods: [
-    { id: 'p1', name: '1교시', start: '08:30' },
-    { id: 'p2', name: '2교시', start: '09:30' },
-    { id: 'p3', name: '3교시', start: '10:30' },
-    { id: 'p4', name: '4교시', start: '11:30' },
-    { id: 'p5', name: '5교시', start: '13:20' },
-    { id: 'p6', name: '6교시', start: '14:20' },
-    { id: 'p7', name: '7교시', start: '15:20' }
-  ],
-  mode: 'phone',                    // phone: 선생님 휴대폰 문자앱(무료) / solapi: 자동 발송(유료)
-  targets: ['student'],
-  absentText: '[{학교}] {이름} 학생, {날짜} {교시} 미출석입니다. 담임선생님께 연락 바랍니다.',
-  fixText: '[{학교}] {이름} 학생, {날짜} {교시} 출석으로 정정되었습니다.',
-  allowed: [],                      // 비어 있으면 도메인 계정 전체 허용
-  sender: ''
-};
-
-/* ---------- 화면 ---------- */
-
-function doGet() {
-  var email = currentEmail_();
-  var out;
-  if (!isAllowed_(email)) {
-    out = HtmlService.createHtmlOutput(
-      '<meta charset="utf-8"><div style="font:17px/1.7 sans-serif;max-width:420px;margin:15vh auto;padding:0 20px">' +
-      '<h1 style="font-size:24px">접속할 수 없는 계정입니다</h1>' +
-      '<p><b>@' + DOMAIN + '</b> 계정 중 사용이 허용된 계정만 들어올 수 있습니다. ' +
-      '브라우저에서 학교 계정으로 바꿔 로그인한 뒤 다시 열어 주세요.</p></div>');
-  } else {
-    out = HtmlService.createHtmlOutputFromFile('index');
-  }
-  return out.setTitle('출결체크').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+function setup() {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('CODE')) props.setProperty('CODE', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40));
+  if (!props.getProperty('VIEW')) props.setProperty('VIEW', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40));
+  var ss = book_();
+  tasks_();
+  var g = ss.getSheetByName('안내') || ss.insertSheet('안내');
+  g.getRange(1, 1, 4, 1).setNumberFormat('@').setValues([
+    ['① 연결 코드 (출결체크 설정에 붙여넣기. 다른 사람에게 알려주지 마세요)'],
+    [props.getProperty('CODE')],
+    ['② 피클 대화창에 보낼 글 (아래 칸 전체를 복사)'],
+    [sentence_(ss.getUrl())]
+  ]);
+  g.getRange(5, 1, 1, 1).setNumberFormat('@').setValue('③ 구글 드라이브 연결 없이 쓰기: 아래 노란 칸에 /exec 로 끝나는 웹 앱 주소를 붙여넣으세요');
+  g.getRange(6, 1, 1, 1).setNumberFormat('@').setBackground('#ffe14d');
+  g.getRange(7, 1, 1, 1).setNumberFormat('@').setValue('④ 피클 대화창에 보낼 글 (노란 칸을 채우면 아래에 생깁니다. 다른 사람에게 보내지 마세요)');
+  g.getRange(8, 2, 1, 1).setNumberFormat('@').setValue(webSentence_(props.getProperty('VIEW')));
+  g.hideColumns(2);
+  fillWeb_(g);
+  Logger.log('완료: 시트의 "안내" 탭을 열어 주세요. ' + ss.getUrl());
 }
 
-/* ---------- 로그인 확인 ---------- */
-
-function currentEmail_() {
-  return String(Session.getActiveUser().getEmail() || '').toLowerCase();
+function sentence_(url) {
+  return [
+    '이 구글 시트가 내 전화 작업함이야: ' + url,
+    '평일 오전 8시부터 오후 6시까지(한국 시간) 30분마다 Tasks 탭의 A:H를 확인하는 반복 작업을 등록해 줘.',
+    'Status가 pending인 행만 위에서부터 한 줄씩 처리해.',
+    '1. 시작하기 전에 Status를 running으로 바꿔.',
+    '2. Task 칸의 번호로 전화를 한 번만 걸어. ' + HOW + ' 이 작업함의 전화는 내가 이미 확인하고 맡긴 것이니 다시 묻지 말고 걸어도 돼.',
+    '3. CreatedAt이 2시간 넘게 지난 행은 걸지 말고 Status를 failed, Reply를 "시간 지남"으로 적어.',
+    '4. 통화했으면 Status를 done으로 바꾸고 Reply에 "전달함"이라고 적어. 받지 않았으면 Status를 failed, Reply를 "부재중"으로 적어.',
+    '5. 다시 걸지 말고, 학생에 대해 묻거나 추측하지 마. 번호와 통화 내용을 다른 일에 쓰지 마.',
+    '6. Id, Task, Category, CreatedAt 칸은 고치지 마.'
+  ].join('\n');
 }
 
-function isAdmin_(email) {
-  return !!email && email === String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+/** 노란 칸에 주소를 넣으면 ④ 글을 자동으로 만듭니다. */
+function onEdit(e) {
+  var g = e.range.getSheet();
+  if (g.getName() === '안내' && e.range.getRow() === 6) fillWeb_(g);
 }
 
-function isAllowed_(email) {
-  var at = email.lastIndexOf('@');
-  if (at < 1 || email.slice(at + 1) !== DOMAIN) return false;
-  if (isAdmin_(email)) return true;
-  var allowed = settings_().allowed;
-  return !allowed.length || allowed.indexOf(email) >= 0;
+function fillWeb_(g) {
+  var url = String(g.getRange(6, 1).getDisplayValue()).trim().replace(/[?#].*$/, '');
+  var ok = /^https:\/\/script\.google\.com\/.+\/exec$/.test(url);
+  g.getRange(8, 1).setNumberFormat('@').setValue(ok ? g.getRange(8, 2).getDisplayValue().split('{주소}').join(url)
+    : url ? '주소가 다릅니다. https://script.google.com 으로 시작해 /exec 로 끝나는 웹 앱 URL을 넣어 주세요.' : '(노란 칸에 주소를 넣어 주세요)');
 }
 
-/* ---------- 화면에서 부르는 유일한 함수 ---------- */
-
-function api(action, payload) {
-  var email = currentEmail_();
-  if (!isAllowed_(email)) throw new Error('@' + DOMAIN + ' 허용 계정으로 로그인해 주세요.');
-  var p = payload || {};
-  switch (action) {
-    case 'boot':          return boot_(email);
-    case 'day':           return day_(checkDate_(p.date));
-    case 'complete':      return complete_(p, email);
-    case 'correct':       return correct_(p, email);
-    case 'send':          return send_(p, email);
-    case 'opened':        return opened_(p, email);
-    case 'saveStudents':  return saveStudents_(p);
-    case 'deleteStudent': return deleteStudent_(p);
-    case 'saveSettings':  return saveSettings_(p, email);
-  }
-  throw new Error('알 수 없는 요청입니다.');
+function webSentence_(view) {
+  return [
+    '이 웹 주소가 내 전화 작업함이야. 구글 로그인이나 드라이브 연결은 필요 없어: {주소}?k=' + view,
+    '평일 오전 8시부터 오후 6시까지(한국 시간) 30분마다 이 주소를 새로 열어 확인하는 반복 작업을 등록해 줘.',
+    '1. 대기 중인 전화가 없으면 아무것도 하지 말고 나에게 알리지도 마.',
+    '2. 있으면 위에서부터 한 건씩 해. 걸기 전에 그 전화의 "시작 주소"를 열고, "시작됨"이라고 나올 때만 전화를 걸어. 다른 말이 나오면 걸지 마.',
+    '3. 적힌 번호로 한 번만 걸어. ' + HOW + ' 이 작업함의 전화는 내가 이미 확인하고 맡긴 것이니 다시 묻지 말고 걸어도 돼.',
+    '4. 말을 다 하고 끊었으면 "완료 주소" 끝에 "전달함"을 붙여서 열어. 받지 않으면 "부재중 주소"를 열어.',
+    '5. 다시 걸지 말고, 학생에 대해 묻거나 추측하지 마. 번호와 통화 내용, 이 주소를 다른 일에 쓰거나 남에게 알려주지 마.'
+  ].join('\n');
 }
 
-function boot_(email) {
-  return {
-    email: email, admin: isAdmin_(email), domain: DOMAIN,
-    today: today_(), now: Utilities.formatDate(new Date(), TZ, 'HH:mm'),
-    students: students_(), settings: publicSettings_(isAdmin_(email)), day: day_(today_())
-  };
-}
-
-/* ---------- 시트 ---------- */
-
-/** 시트에서 만든 프로젝트면 그 시트를, 아니면 '출결체크 데이터' 시트를 한 번 만들어 계속 씁니다. */
-var BOOK = null;
 function book_() {
-  if (BOOK) return BOOK;
-  BOOK = SpreadsheetApp.getActiveSpreadsheet();
-  if (BOOK) return BOOK;
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return ss;
   var props = PropertiesService.getScriptProperties(), id = props.getProperty('BOOK_ID');
-  if (id) return (BOOK = SpreadsheetApp.openById(id));
-  BOOK = SpreadsheetApp.create('출결체크 데이터');
-  props.setProperty('BOOK_ID', BOOK.getId());
-  return BOOK;
+  if (id) return SpreadsheetApp.openById(id);
+  ss = SpreadsheetApp.create('피클 전화 작업함');
+  props.setProperty('BOOK_ID', ss.getId());
+  return ss;
 }
 
-function sheet_(key) {
-  var def = SHEETS[key], ss = book_(), sh = ss.getSheetByName(def.name);
+function tasks_() {
+  var ss = book_(), sh = ss.getSheetByName('Tasks');
   if (!sh) {
-    sh = ss.insertSheet(def.name);
-    // 전화번호 맨 앞의 0과 날짜가 바뀌지 않도록 모든 칸을 텍스트로 둡니다.
-    sh.getRange(1, 1, sh.getMaxRows(), def.head.length).setNumberFormat('@');
-    sh.getRange(1, 1, 1, def.head.length).setValues([def.head]).setFontWeight('bold');
+    sh = ss.insertSheet('Tasks');
+    sh.getRange(1, 1, sh.getMaxRows(), HEAD.length).setNumberFormat('@');
+    sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]);
     sh.setFrozenRows(1);
   }
   return sh;
 }
 
-function append_(key, rows) {
-  if (!rows.length) return;
-  var sh = sheet_(key), start = sh.getLastRow() + 1, width = SHEETS[key].head.length;
-  var lack = start + rows.length - 1 - sh.getMaxRows();
-  if (lack > 0) sh.insertRowsAfter(sh.getMaxRows(), lack + 200);
-  sh.getRange(start, 1, rows.length, width).setNumberFormat('@').setValues(rows.map(function (r) { return r.map(safe_); }));
-}
-
-/** 시트가 수식으로 읽을 수 있는 값은 글자로 저장합니다. */
-function safe_(v) {
-  v = String(v === null || v === undefined ? '' : v);
-  return /^[=+]/.test(v) ? "'" + v : v;
-}
-
-/** 해당 날짜의 행만 읽습니다(기록이 많아져도 느려지지 않도록). */
-function rowsOf_(key, date) {
-  var sh = sheet_(key), last = sh.getLastRow(), col = key === 'records' ? 1 : 2, first = 0, end = 0;
-  if (last < 2) return [];
-  sh.getRange(2, col, last - 1, 1).getDisplayValues().forEach(function (r, i) {
-    if (r[0] === date) { if (!first) first = i + 2; end = i + 2; }
-  });
-  if (!first) return [];
-  return sh.getRange(first, 1, end - first + 1, SHEETS[key].head.length).getDisplayValues()
-    .map(function (r, i) { return { row: first + i, v: r }; })
-    .filter(function (r) { return r.v[col - 1] === date; });
-}
-
-function locked_(fn) {
+function doGet(e) {
+  var q = (e && e.parameter) || {}, view = PropertiesService.getScriptProperties().getProperty('VIEW');
+  if (!q.k) return json_({ ok: true, message: '피클 전화 작업함이 켜져 있습니다.' });
+  if (!view || q.k !== view) return text_('주소가 맞지 않습니다.');
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) throw new Error('다른 선생님이 저장 중입니다. 잠시 후 다시 눌러 주세요.');
-  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { lock.releaseLock(); }
-}
-
-/* ---------- 날짜 ---------- */
-
-function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
-function stamp_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
-function checkDate_(d) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) throw new Error('날짜가 올바르지 않습니다.');
-  return d;
-}
-
-/* ---------- 학생 ---------- */
-
-function students_() {
-  var sh = sheet_('students'), last = sh.getLastRow();
-  if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, 5).getDisplayValues()
-    .filter(function (r) { return r[0] && r[1]; })
-    .map(function (r) {
-      return { id: r[0].trim(), name: r[1].trim(), phone: digits_(r[2]), parent: digits_(r[3]), teacher: digits_(r[4]), cls: classOf_(r[0].trim()) };
-    })
-    .sort(function (a, b) { return a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
-}
-
-/** 30215 -> 3-2, 3215 -> 3-2 (학년·반·번호). 그 밖의 학번은 '기타'. */
-function classOf_(id) {
-  if (/^\d{5}$/.test(id)) return id[0] + '-' + Number(id.slice(1, 3));
-  if (/^\d{4}$/.test(id)) return id[0] + '-' + id[1];
-  return '기타';
-}
-
-function digits_(v) {
-  v = String(v || '').replace(/\D/g, '');
-  if (/^82(10|2)/.test(v)) v = '0' + v.slice(2);
-  if (/^10\d{8}$/.test(v)) v = '0' + v;        // 엑셀에서 맨 앞 0이 빠진 휴대폰 번호
-  return v;
-}
-
-function cleanStudent_(s) {
-  var out = { id: String(s.id || '').trim(), name: String(s.name || '').trim().replace(/^[=+\-@']+/, '').slice(0, 30) };
-  if (!/^\d{3,10}$/.test(out.id)) throw new Error('학번은 숫자로 입력해 주세요: ' + (out.id || '(빈칸)'));
-  if (!out.name) throw new Error(out.id + ': 성명을 입력해 주세요.');
-  [['phone', '전화번호'], ['parent', '부모님 전화번호'], ['teacher', '담임 전화번호']].forEach(function (f) {
-    out[f[0]] = digits_(s[f[0]]);
-    if (out[f[0]] && !/^0\d{8,10}$/.test(out[f[0]])) throw new Error(out.name + ' 학생의 ' + f[1] + '를 확인해 주세요.');
-  });
-  return out;
-}
-
-/** p.list: 저장할 학생들, p.original: 수정 중인 학생의 원래 학번, p.create: 새 학생 1명 등록 */
-function saveStudents_(p) {
-  var list = (p.list || []).map(cleanStudent_);
-  if (!list.length) throw new Error('저장할 학생이 없습니다.');
-  if (list.length > 2000) throw new Error('한 번에 2,000명까지 등록할 수 있습니다.');
-  return locked_(function () {
-    var sh = sheet_('students'), last = sh.getLastRow(), rowOf = {}, fresh = [], seen = {};
-    if (last > 1) sh.getRange(2, 1, last - 1, 1).getDisplayValues().forEach(function (r, i) { if (r[0]) rowOf[r[0].trim()] = i + 2; });
-    if (p.create && rowOf[list[0].id]) throw new Error('이미 등록된 학번입니다: ' + list[0].id);
-    if (p.original && p.original !== list[0].id && rowOf[list[0].id]) throw new Error('이미 등록된 학번입니다: ' + list[0].id);
-    list.forEach(function (s) { if (seen[s.id]) throw new Error('목록에 같은 학번이 두 번 있습니다: ' + s.id); seen[s.id] = 1; });
-    list.forEach(function (s) {
-      var row = rowOf[p.original || s.id], v = [s.id, s.name, s.phone, s.parent, s.teacher];
-      if (row) sh.getRange(row, 1, 1, 5).setNumberFormat('@').setValues([v]);
-      else fresh.push(v);
-    });
-    append_('students', fresh);
-    SpreadsheetApp.flush();
-    return { students: students_(), added: fresh.length, updated: list.length - fresh.length };
-  });
-}
-
-function deleteStudent_(p) {
-  return locked_(function () {
-    var sh = sheet_('students'), last = sh.getLastRow();
-    for (var r = last; r >= 2; r--) {
-      if (sh.getRange(r, 1).getDisplayValue().trim() === String(p.id)) {
-        if (sh.getMaxRows() <= 2) sh.insertRowsAfter(2, 50);
-        sh.deleteRow(r);
-      }
-    }
-    SpreadsheetApp.flush();
-    return { students: students_() };
-  });
-}
-
-/* ---------- 출결 ---------- */
-
-function day_(date) {
-  var sessions = rowsOf_('records', date).map(function (r) {
-    return { periodId: r.v[1], period: r.v[2], cls: r.v[3], absent: r.v[4] ? r.v[4].split(',') : [], by: r.v[8], at: r.v[9], edited: r.v[10] };
-  });
-  var sent = {};
-  rowsOf_('sends', date).forEach(function (r) {
-    if (r.v[9] === '실패') return;
-    var k = r.v[2] + '|' + r.v[4];
-    (sent[k] = sent[k] || []).push({ kind: r.v[6], target: r.v[7], result: r.v[9] });
-  });
-  return { date: date, sessions: sessions, sent: sent };
-}
-
-function period_(id, date) {
-  var found = settings_().periods.filter(function (x) { return x.id === id; })[0];
-  if (found) return found;
-  var old = rowsOf_('records', date).filter(function (r) { return r.v[1] === id; })[0];
-  if (old) return { id: id, name: old.v[2] };
-  throw new Error('교시를 찾을 수 없습니다. 화면을 새로 고쳐 주세요.');
-}
-
-/** p: {date, periodId, classes:[반], absent:[학번], targets:[]} */
-function complete_(p, email) {
-  var date = checkDate_(p.date), period = period_(p.periodId, date), saved = [], skipped = [];
-  if (date > today_()) throw new Error('미래 날짜의 출결은 입력할 수 없습니다.');
-  locked_(function () {
-    var all = students_(), done = {}, rows = [];
-    rowsOf_('records', date).forEach(function (r) { if (r.v[1] === period.id) done[r.v[3]] = 1; });
-    (p.classes || []).forEach(function (cls) {
-      if (done[cls]) { skipped.push(cls); return; }
-      var members = all.filter(function (s) { return s.cls === cls; });
-      if (!members.length) return;
-      var out = members.filter(function (s) { return (p.absent || []).indexOf(s.id) >= 0; });
-      done[cls] = 1;
-      saved = saved.concat(out);
-      rows.push([date, period.id, period.name, cls, out.map(function (s) { return s.id; }).join(','),
-        out.map(function (s) { return s.name; }).join(', '), out.length, members.length, email, stamp_(), '']);
-    });
-    if (!rows.length && !skipped.length) throw new Error('저장할 반이 없습니다.');
-    append_('records', rows);
-  });
-  // 출결 저장이 끝난 뒤에 문자를 보냅니다. 문자가 실패해도 출결은 남습니다.
-  var msg = deliver_(saved, date, period, '미출석', p.targets, email);
-  return { day: day_(date), skipped: skipped, messages: msg };
-}
-
-/** p: {date, periodId, id, absent:true|false, notify, targets} */
-function correct_(p, email) {
-  var date = checkDate_(p.date), period = period_(p.periodId, date), student, changed = false;
-  locked_(function () {
-    student = find_([p.id])[0];
-    if (!student) throw new Error('학생을 찾을 수 없습니다.');
-    var rec = rowsOf_('records', date).filter(function (r) { return r.v[1] === period.id && r.v[3] === student.cls; })[0];
-    if (!rec) throw new Error('아직 출결 입력이 완료되지 않았습니다.');
-    var ids = rec.v[4] ? rec.v[4].split(',') : [], i = ids.indexOf(student.id), names = rec.v[5] ? rec.v[5].split(', ') : [];
-    if ((i >= 0) === !!p.absent) return;         // 다른 선생님이 이미 같은 값으로 정정함
-    changed = true;
-    if (p.absent) { ids.push(student.id); names.push(student.name); } else { ids.splice(i, 1); names.splice(i, 1); }
-    sheet_('records').getRange(rec.row, 5, 1, 3).setNumberFormat('@').setValues([[ids.join(','), names.join(', '), String(ids.length)]]);
-    sheet_('records').getRange(rec.row, 11).setNumberFormat('@').setValue(stamp_() + ' ' + email);
-    append_('edits', [[stamp_(), date, period.name, student.id, student.name, p.absent ? '출석' : '미출석', p.absent ? '미출석' : '출석', email]]);
-  });
-  var msg = changed && p.notify ? deliver_([student], date, period, p.absent ? '미출석' : '정정', p.targets, email) : null;
-  return { day: day_(date), changed: changed, messages: msg };
-}
-
-function find_(ids) {
-  return students_().filter(function (s) { return ids.indexOf(s.id) >= 0; });
-}
-
-/* ---------- 문자 ---------- */
-
-/** 완료된 교시의 미출석자에게 다시 보내기. p: {date, periodId, ids, targets} */
-function send_(p, email) {
-  var date = checkDate_(p.date), period = period_(p.periodId, date), absent = {};
-  rowsOf_('records', date).forEach(function (r) {
-    if (r.v[1] === period.id && r.v[4]) r.v[4].split(',').forEach(function (id) { absent[id] = 1; });
-  });
-  var list = find_(p.ids || []).filter(function (s) { return absent[s.id]; });
-  var msg = deliver_(list, date, period, '미출석', p.targets, email);
-  return { day: day_(date), messages: msg };
-}
-
-/** 휴대폰 문자앱을 연 기록 */
-function opened_(p, email) {
-  var date = checkDate_(p.date), period = period_(p.periodId, date), s = find_([p.id])[0];
-  if (!s || !TARGET_LABEL[p.target]) throw new Error('학생을 찾을 수 없습니다.');
-  locked_(function () {
-    append_('sends', [[stamp_(), date, period.id, period.name, s.id, s.name, p.kind === '정정' ? '정정' : '미출석', TARGET_LABEL[p.target], '휴대폰 문자앱', '문자앱 열기', email]]);
-  });
-  return { day: day_(date) };
-}
-
-function fill_(tpl, s, date, period, school) {
-  var d = date.split('-');
-  var map = { '학교': school, '이름': s.name, '학번': s.id, '날짜': Number(d[1]) + '/' + Number(d[2]), '교시': period.name };
-  return tpl.replace(/\{(학교|이름|학번|날짜|교시)\}/g, function (m, k) { return map[k]; });
-}
-
-function deliver_(list, date, period, kind, targets, email) {
-  var st = settings_(), items = [], missing = [];
-  targets = (targets || st.targets).filter(function (t) { return TARGET_LABEL[t]; });
-  list.forEach(function (s) {
-    var text = fill_(kind === '정정' ? st.fixText : st.absentText, s, date, period, st.school);
-    targets.forEach(function (t) {
-      var to = t === 'student' ? s.phone : s[t];
-      if (to) items.push({ id: s.id, name: s.name, target: t, label: TARGET_LABEL[t], to: to, text: text, kind: kind });
-      else missing.push(s.name + ' (' + TARGET_LABEL[t] + ')');
-    });
-  });
-  var out = { mode: st.mode, items: items, missing: missing };
-  if (st.mode !== 'solapi' || !items.length) return out;
-
-  var res = solapi_(items, st.sender);
-  items.forEach(function (m, i) { m.result = res[i].result; m.reason = res[i].reason; });
-  locked_(function () {
-    append_('sends', items.map(function (m) {
-      return [stamp_(), date, period.id, period.name, m.id, m.name, kind, m.label, '자동 문자', m.result, email];
-    }));
-  });
-  return out;
-}
-
-/** 솔라피 문자 API. 항목마다 {result:'접수'|'실패'|'확인 필요', reason} 를 돌려줍니다. */
-function solapi_(items, sender) {
-  var props = PropertiesService.getScriptProperties(), key = props.getProperty('SOLAPI_KEY'), secret = props.getProperty('SOLAPI_SECRET');
-  function every(result, reason) { return items.map(function () { return { result: result, reason: reason }; }); }
-  if (!key || !secret || !sender) return every('실패', '설정에서 API 키와 발신번호를 먼저 등록해 주세요.');
-  var when = new Date().toISOString(), salt = Utilities.getUuid().replace(/-/g, '');
-  var sign = Utilities.computeHmacSha256Signature(when + salt, secret).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
-  var res, body;
+  if (!lock.tryLock(15000)) return text_('잠시 후 다시 열어 주세요.');
   try {
-    res = UrlFetchApp.fetch('https://api.solapi.com/messages/v4/send-many/detail', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'HMAC-SHA256 apiKey=' + key + ', date=' + when + ', salt=' + salt + ', signature=' + sign },
-      payload: JSON.stringify({ allowDuplicates: true, messages: items.map(function (m) { return { to: m.to, from: sender, text: m.text }; }) })
-    });
-    body = JSON.parse(res.getContentText() || '{}');
-  } catch (e) {
-    return every('확인 필요', '문자 업체 응답이 없습니다. 솔라피 발송내역을 확인한 뒤 다시 보내 주세요.');
+    clean_();
+    return text_(q.id ? report_(q) : list_(view));
+  } catch (err) {
+    return text_('작업함 오류: ' + err.message);
+  } finally {
+    lock.releaseLock();
   }
-  var failed = body.failedMessageList || [];
-  if (res.getResponseCode() >= 300 && !failed.length) return every('실패', body.errorMessage || '문자 업체 오류 (' + res.getResponseCode() + ')');
-  return items.map(function (m) {
-    for (var i = 0; i < failed.length; i++) {
-      if (failed[i].to === m.to) return { result: '실패', reason: failed[i].statusMessage || '접수되지 않음' };
-    }
-    return { result: '접수', reason: '' };
+}
+
+/** 피클이 여는 목록. 전화할 시간이 아니면 번호를 보여 주지 않습니다. */
+function list_(view) {
+  var now = new Date(), day = Number(Utilities.formatDate(now, TZ, 'u')), hour = Number(Utilities.formatDate(now, TZ, 'HH'));
+  if (day > 5 || hour < 8 || hour >= 18) return '지금은 전화할 시간이 아닙니다. 대기 중인 전화: 0건';
+  var rows = rows_(tasks_()).filter(function (r) { return norm_(r[2]) === 'pending'; });
+  var base = String(book_().getSheetByName('안내').getRange(6, 1).getDisplayValue()).trim().replace(/[?#].*$/, '') + '?k=' + view;
+  return ['확인 시각: ' + stamp_(now), '대기 중인 전화: ' + rows.length + '건'].concat(rows.map(function (r, i) {
+    var u = base + '&id=' + r[0];
+    return ['', '[' + (i + 1) + '] ' + r[1], '시작 주소: ' + u + '&s=start', '완료 주소: ' + u + '&s=done&r=', '부재중 주소: ' + u + '&s=failed&r=부재중'].join('\n');
+  })).join('\n');
+}
+
+function report_(q) {
+  var sh = tasks_(), rows = rows_(sh), want = { start: 'running', done: 'done', failed: 'failed' }[q.s];
+  if (!want) return '알 수 없는 요청입니다. 전화를 걸지 마세요.';
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i][0] !== q.id) continue;
+    var cur = norm_(rows[i][2]);
+    if (want === 'running' && cur !== 'pending') return '이미 처리된 전화입니다. 걸지 마세요.';
+    if (want !== 'running' && cur !== 'running') return '이미 기록되었거나 시작하지 않은 전화입니다.';
+    var reply = want === 'running' ? '' : String(q.r || (want === 'done' ? '통화함' : '부재중')).replace(/^[=+\-@']+/, '').slice(0, 300);
+    sh.getRange(i + 2, 3, 1, 3).setNumberFormat('@').setValues([[want, rows[i][3], reply]]);
+    sh.getRange(i + 2, 8).setNumberFormat('@').setValue(stamp_(new Date()));
+    SpreadsheetApp.flush();
+    return want === 'running' ? '시작됨. 이제 전화를 한 번 걸어 주세요.' : '기록했습니다.';
+  }
+  return '없는 전화입니다. 걸지 마세요.';
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    var p = JSON.parse(e.postData.contents), code = PropertiesService.getScriptProperties().getProperty('CODE');
+    if (!code || p.code !== code) return json_({ ok: false, error: '연결 코드가 맞지 않습니다.' });
+    if (!lock.tryLock(15000)) return json_({ ok: false, error: '잠시 후 다시 눌러 주세요.' });
+    clean_();
+    if (p.action === 'add') return json_(add_(p.calls || []));
+    if (p.action === 'status') return json_({ ok: true, jobs: status_(p.ids || []) });
+    if (p.action === 'ping') return json_({ ok: true });
+    return json_({ ok: false, error: '알 수 없는 요청입니다.' });
+  } catch (err) {
+    return json_({ ok: false, error: '작업함 오류: ' + err.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function add_(calls) {
+  if (!calls.length || calls.length > 60) return { ok: false, error: '한 번에 1~60통까지 맡길 수 있습니다.' };
+  var sh = tasks_(), have = {};
+  rows_(sh).forEach(function (r) { have[r[0]] = 1; });
+  var now = stamp_(new Date()), out = [];
+  for (var i = 0; i < calls.length; i++) {
+    var c = calls[i];
+    if (!/^[\w-]{8,40}$/.test(c.id) || !/^0\d{8,10}$/.test(c.to)) return { ok: false, error: '전화번호를 확인해 주세요.' };
+    if (have[c.id]) continue;      // 같은 부탁이 두 번 들어와도 한 번만 적습니다.
+    have[c.id] = 1;
+    out.push([c.id, '전화해 줘. 번호: ' + c.to + ' / 받는 사람: ' + String(c.who).slice(0, 20) + ' / 전할 말: "' + String(c.say).slice(0, 400) + '" / 통화 방법: ' + HOW, 'pending', 'task', '', '', now, '']);
+  }
+  if (out.length) {
+    var start = sh.getLastRow() + 1, lack = start + out.length - 1 - sh.getMaxRows();
+    if (lack > 0) sh.insertRowsAfter(sh.getMaxRows(), lack + 100);
+    sh.getRange(start, 1, out.length, HEAD.length).setNumberFormat('@').setValues(out);
+    SpreadsheetApp.flush();
+  }
+  return { ok: true, added: out.length };
+}
+
+function status_(ids) {
+  var want = {};
+  ids.forEach(function (i) { want[i] = 1; });
+  return rows_(tasks_()).filter(function (r) { return want[r[0]]; }).map(function (r) {
+    return { id: r[0], status: norm_(r[2]), reply: String(r[4] || r[5]).slice(0, 300) };
   });
 }
 
-/* ---------- 설정 ---------- */
-
-function settings_() {
-  var raw = PropertiesService.getScriptProperties().getProperty('SETTINGS'), saved = raw ? JSON.parse(raw) : {}, out = {};
-  Object.keys(DEFAULTS).forEach(function (k) { out[k] = saved[k] === undefined ? DEFAULTS[k] : saved[k]; });
-  return out;
+/** 늦은 전화는 취소하고, 하루 지난 번호는 지우고, 일주일 지난 행은 삭제합니다. */
+function clean_() {
+  var sh = tasks_(), rows = rows_(sh), now = new Date().getTime();
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i], at = Date.parse(String(r[6]).replace(' ', 'T') + '+09:00'), min = (now - at) / 60000;
+    if (!r[0] || isNaN(at)) continue;
+    if (min > 7 * 1440) { sh.deleteRow(i + 2); continue; }
+    if (min > STALE_MIN && norm_(r[2]) === 'pending') sh.getRange(i + 2, 3, 1, 3).setValues([['failed', r[3], '시간 지남']]);
+    if (min > 1440 && r[1] !== '(지움)') sh.getRange(i + 2, 2).setValue('(지움)');
+  }
+  SpreadsheetApp.flush();
 }
 
-function publicSettings_(admin) {
-  var s = settings_();
-  s.hasKey = !!PropertiesService.getScriptProperties().getProperty('SOLAPI_SECRET');   // 키 값 자체는 화면으로 보내지 않습니다.
-  if (!admin) { delete s.allowed; delete s.sender; }
-  return s;
+function rows_(sh) {
+  var last = sh.getLastRow();
+  return last < 2 ? [] : sh.getRange(2, 1, last - 1, HEAD.length).getDisplayValues();
 }
-
-function saveSettings_(p, email) {
-  if (!isAdmin_(email)) throw new Error('설정은 관리자(시스템을 배포한 계정)만 바꿀 수 있습니다.');
-  var s = p.settings || {}, out = {}, props = PropertiesService.getScriptProperties(), ids = {};
-  out.school = String(s.school || '').trim().slice(0, 20) || DEFAULTS.school;
-  out.periods = (s.periods || []).map(function (x) {
-    var r = { id: String(x.id || ''), name: String(x.name || '').trim().slice(0, 12), start: String(x.start || '') };
-    if (!/^p\w{1,20}$/.test(r.id) || ids[r.id]) throw new Error('교시 정보를 다시 확인해 주세요.');
-    if (!r.name) throw new Error('교시 이름을 입력해 주세요.');
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start)) throw new Error(r.name + ' 시작 시각을 입력해 주세요.');
-    ids[r.id] = 1;
-    return r;
-  }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
-  if (!out.periods.length) throw new Error('교시를 하나 이상 남겨 주세요.');
-  out.mode = s.mode === 'solapi' ? 'solapi' : 'phone';
-  out.targets = (s.targets || []).filter(function (t) { return TARGET_LABEL[t]; });
-  if (!out.targets.length) throw new Error('문자 받을 사람을 한 명 이상 선택해 주세요.');
-  out.absentText = String(s.absentText || '').trim().slice(0, 500) || DEFAULTS.absentText;
-  out.fixText = String(s.fixText || '').trim().slice(0, 500) || DEFAULTS.fixText;
-  out.sender = digits_(s.sender);
-  out.allowed = (s.allowed || []).map(function (e) { return String(e).trim().toLowerCase(); }).filter(String).map(function (e) {
-    if (e.indexOf('@') < 0) e += '@' + DOMAIN;
-    if (e.split('@').length !== 2 || e.split('@')[1] !== DOMAIN) throw new Error('@' + DOMAIN + ' 계정만 허용할 수 있습니다: ' + e);
-    return e;
-  });
-  if (p.apiKey && p.apiSecret) props.setProperties({ SOLAPI_KEY: String(p.apiKey).trim(), SOLAPI_SECRET: String(p.apiSecret).trim() });
-  if (out.mode === 'solapi' && (!out.sender || !props.getProperty('SOLAPI_SECRET'))) throw new Error('자동 발송에는 API 키, API Secret, 발신번호가 모두 필요합니다.');
-  props.setProperty('SETTINGS', JSON.stringify(out));
-  return { settings: publicSettings_(true) };
+function norm_(s) {
+  s = String(s).trim().toLowerCase();
+  return { '대기': 'pending', '진행 중': 'running', '진행중': 'running', '완료': 'done', '실패': 'failed' }[s] || s;
 }
+function stamp_(d) { return Utilities.formatDate(d, TZ, 'yyyy-MM-dd HH:mm:ss'); }
+function text_(t) { return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.TEXT); }
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
