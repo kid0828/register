@@ -331,7 +331,7 @@ async function saveSettings(p) {
   }).sort((a, b) => a.start < b.start ? -1 : 1);
   if (!out.periods.length) fail('교시를 하나 이상 남겨 주세요.');
   out.targets = s.targets.filter(t => TARGET[t]);
-  if (!out.targets.length) fail('문자 받을 사람을 한 명 이상 선택해 주세요.');
+  if (!out.targets.length) fail('알림 받을 사람을 한 명 이상 선택해 주세요.');
   out.noticeText = String(s.noticeText).trim().slice(0, 500) || DEFAULTS.noticeText;
   if (/\{(이름|학번)\}/.test(out.noticeText)) fail('이알리미 안내문은 여러 명이 함께 받으므로 {이름}과 {학번}을 넣을 수 없습니다.');
   out.callSchool = String(s.callSchool || '').trim().slice(0, 30) || DEFAULTS.callSchool;
@@ -342,12 +342,27 @@ async function saveSettings(p) {
     if (out.pickleUrl !== settings.pickleUrl || out.pickleCode !== settings.pickleCode) await mailbox({ action: 'ping' }, out);
   }
   const allowed = [...new Set(s.allowed.map(e => e.trim()).filter(Boolean).map(address))];
+  const old = await getDoc(doc(db, 'config', 'settings'));
+  out.seats = (old.exists() && old.data().seats) || {};      // 좌석 배치는 따로 저장하므로 그대로 둡니다.
   const b = writeBatch(db);
   b.set(doc(db, 'config', 'settings'), out);
   b.set(doc(db, 'config', 'access'), { admin: me, allowed });
   await b.commit();
   settings = { ...DEFAULTS, ...out }; access = { admin: me, allowed };
   return { settings: { ...settings, allowed } };
+}
+/** 좌석 배치. 이름 없이 좌석번호와 학번만 저장합니다. p: {grade, seats:{좌석번호: 학번}} */
+async function saveSeats(p) {
+  if (!/^[12]$/.test(p.grade)) fail('학년을 확인해 주세요.');
+  const ref = doc(db, 'config', 'settings');
+  let seats;
+  await runTransaction(db, async t => {
+    const d = await t.get(ref), v = d.exists() ? d.data() : {};
+    seats = { ...(v.seats || {}), [p.grade]: p.seats };
+    t.set(ref, { ...v, seats });
+  });
+  settings = { ...settings, seats };
+  return { seats };
 }
 async function csv(p) {
   const snap = await getDocs(query(collection(db, 'records'), where('date', '>=', dateOk(p.from)), where('date', '<=', dateOk(p.to)))), rows = [];
@@ -358,5 +373,5 @@ async function csv(p) {
     ...rows.map(r => [r.date, r.period, r.cls + '반', r.total, r.absent.length, r.absent.map((id, i) => id + ' ' + r.names[i]).join(', '), r.by, r.at, r.edited, r.editedBy])].map(r => r.map(q).join(',')).join('\r\n') };
 }
 
-const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, notified, pickleCall, pickleStatus, care, careNote, careMessage: async p => careMessage(p), saveStudents, deleteStudents, saveSettings, csv };
+const ACTIONS = { boot, day: p => day(p.date), complete, correct, send, notified, pickleCall, pickleStatus, care, careNote, careMessage: async p => careMessage(p), saveStudents, deleteStudents, saveSeats, saveSettings, csv };
 export const api = (a, p) => ACTIONS[a](p || {});

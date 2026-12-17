@@ -60,6 +60,23 @@ nav button[aria-current=page]{background:#fff;color:var(--ink);font-weight:700}
 .note i{font-style:normal;font-size:var(--ids)}.note strong{font-size:calc(var(--fs)*min(1,3/var(--n)));font-weight:700}
 .note.no{background:var(--no);color:#fff}.note.told::before{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:#ffe14d;box-shadow:0 0 0 1px #0006}
 .note:active{filter:brightness(.88)}
+.stop{display:flex;justify-content:space-between;font-weight:700;max-width:900px;margin:4px auto;line-height:20px}
+#map{--rh:56px;max-width:900px;margin:0 auto}
+.sg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(10px,.45fr) repeat(3,minmax(0,1fr));gap:4px;grid-auto-rows:var(--rh)}
+.sl{grid-auto-rows:32px;margin:4px 0}.sl span{background:#fff;border:1px solid #8b939b;border-radius:3px;display:grid;place-items:center;text-align:center;font-size:12px;line-height:1.15}
+.sb{grid-template-columns:repeat(9,minmax(0,1fr));margin-top:8px}
+#map .note{height:auto;--fs:clamp(14px,4vw,19px)}#map .note u{position:absolute;left:4px;top:2px;font-size:11px;font-weight:700;text-decoration:none;opacity:.75}#map .note i{font-size:11px}
+.sb .note{--fs:clamp(11px,3.1vw,18px)!important}.sb .note i{display:none}.sb .note u{position:static!important}
+.free{background:#fff;border:1px dashed #a5acb3;border-radius:2px 2px 8px 2px;color:#5b636c;display:grid;place-items:center;font-size:clamp(11px,3.1vw,13px);text-align:center;overflow:hidden}.gapseat{border:1px solid #cfd4d9;border-radius:2px}
+#map.low .note{line-height:1.12}#map.low .note u{position:static;font-size:9px;line-height:1}#map.low .note strong{font-size:calc(14px*min(1,3/var(--n)))}#map.low .note i{font-size:10px}
+@media(max-width:480px){#check.seats #hint{display:none}#check.seats .row #reload{min-height:34px;padding:2px 12px;font-size:14px}}
+.stop em,.sl em{font-style:normal}
+#map.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,2vw,36px);max-width:1640px;align-items:start}
+#map.mini .sg{gap:3px 2px;grid-template-columns:minmax(0,1fr) 7px minmax(0,1fr) 8px minmax(0,1fr) 7px minmax(0,1fr)}
+#map.mini .sb{grid-template-columns:repeat(8,minmax(0,1fr)) minmax(0,3fr)}
+#map.mini .free span,#map.mini em,#map.mini .note i{display:none}#map.mini .note::after{display:none}
+#map.mini .note strong{font-size:calc(11.5px*min(1,3/var(--n)));letter-spacing:-.4px}#map.mini .sl{grid-auto-rows:20px}#map.mini .sl span{font-size:11px}
+#rest{max-width:900px;margin:14px auto 0;font-weight:700;font-size:14px}
 .empty{grid-column:1/-1;background:#fff;border-radius:10px;padding:28px 20px;text-align:center}
 #bar{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--line);z-index:5}
 #bar .wrap{display:flex;gap:10px;align-items:center;padding-block:10px;flex-wrap:wrap}#state{flex:1 1 170px;font-size:14px}#bar button{flex:0 1 auto}
@@ -70,6 +87,7 @@ nav button[aria-current=page]{background:#fff;color:var(--ink);font-weight:700}
 <div class="pick" id="classes" aria-label="학년"></div>
 <div id="tally" aria-live="polite"></div>
 <p class="sub" id="hint"></p>
+<div id="map" hidden></div>
 <div id="notes"></div>
 <div id="bar"><div class="wrap"><span id="state"></span><button id="again" hidden>미출석자 알림</button><button id="done" class="red"></button></div></div>
 </main>
@@ -121,6 +139,11 @@ textarea{min-height:110px;resize:vertical}
 <p class="sub" style="margin:8px 0">엑셀에서 학번, 성명, 전화번호, 부모님 전화번호, 담임 전화번호 순서의 5개 열을 복사해 붙여넣으세요. 이미 있는 학번은 새 내용으로 바뀝니다.</p>
 <textarea id="bulk" aria-label="학생 명단 붙여넣기"></textarea>
 <div class="row" style="margin-top:8px"><button class="main" id="bulkgo">명단 등록</button></div></details>
+<details class="card" id="seatbox"><summary>좌석 배치 (관리자)</summary>
+<p class="sub" style="margin:8px 0">학년을 고르면 지금 배치가 나옵니다. 고치거나, 엑셀 명단을 <b>제목 줄까지</b> 복사해 붙여넣으세요. 제목은 좌석번호, 반, 번호, 이름 또는 좌석번호, 학번, 이름이며 순서는 상관없습니다. 등록되지 않은 학생은 이름만 먼저 등록합니다.</p>
+<div class="row"><button type="button" data-sg="1" aria-pressed="true">1학년</button><button type="button" data-sg="2" aria-pressed="false">2학년</button></div>
+<textarea id="seattext" aria-label="좌석 배치" style="margin-top:8px;min-height:200px"></textarea>
+<div class="row" style="margin-top:8px"><button class="main" id="seatgo">좌석 저장</button></div></details>
 <section class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 id="scount"></h2><input id="find" type="search" placeholder="학번 또는 이름 검색" aria-label="학생 검색" style="max-width:260px"></div>
 <div class="row" id="picktools" style="margin-bottom:8px"><label class="check"><input type="checkbox" id="pickall"><span id="pickalltxt">모두 선택</span></label><button type="button" class="red" id="delpick">선택 삭제</button><button type="button" class="bad" id="delall" style="margin-left:auto">전체 삭제</button></div>
 <div id="people"></div></section>
@@ -144,7 +167,7 @@ textarea{min-height:110px;resize:vertical}
 <label class="f">작업함 주소<input id="pu" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label><label class="f">연결 코드<input id="pc" type="password" autocomplete="new-password"></label></section>
 <section class="card" id="allowbox"><h2>사용할 선생님</h2><p class="sub">한 줄에 한 계정씩 적으면 그 계정만 들어올 수 있습니다. 비워 두면 학교 계정을 가진 모두가 들어옵니다. 학생에게도 같은 주소의 계정이 있다면 꼭 적어 주세요.</p><label class="f">허용 계정<textarea id="allowed"></textarea></label></section>
 <button class="main" id="setsave" type="button">설정 저장</button></fieldset>
-<p class="sub" style="margin-top:14px">버전 12-16 마</p>
+<p class="sub" style="margin-top:14px">버전 12-17 나</p>
 <section class="card" style="margin-top:16px"><h2>출결 기록 내려받기</h2><p class="sub">기간을 정하면 엑셀에서 열 수 있는 CSV 파일로 저장합니다.</p><div class="fields"><label>시작일<input type="date" id="c1"></label><label>종료일<input type="date" id="c2"></label></div><button id="csv">내려받기</button></section>
 </main>
 <main id="login" class="wrap" hidden>
@@ -156,7 +179,7 @@ textarea{min-height:110px;resize:vertical}
 <p class="bad" id="lmsg" role="status" style="margin-top:10px"></p>
 <button class="main" id="lgo">로그인</button></form>
 <div class="row" style="margin-top:8px"><button class="text" id="ljoin">처음 가입</button><button class="text" id="lreset">비밀번호 재설정</button></div>
-<p class="sub" style="margin-top:8px">처음이라면 아이디와 새로 쓸 비밀번호(8자 이상)를 적고 <b>처음 가입</b>을 누르세요. 학교 메일로 온 확인 링크를 누르면 로그인할 수 있습니다. 학교 메일 비밀번호와 다르게 정해 주세요.</p><p class="sub" style="margin-top:8px">버전 12-16 마</p></div>
+<p class="sub" style="margin-top:8px">처음이라면 아이디와 새로 쓸 비밀번호(8자 이상)를 적고 <b>처음 가입</b>을 누르세요. 학교 메일로 온 확인 링크를 누르면 로그인할 수 있습니다. 학교 메일 비밀번호와 다르게 정해 주세요.</p><p class="sub" style="margin-top:8px">버전 12-17 나</p></div>
 </main>
 <p id="loading" class="wrap" style="padding-block:40px">불러오는 중입니다…</p>
 
@@ -168,7 +191,7 @@ dialog::backdrop{background:#000a}#dlg>div{padding:20px}
 .call{padding:6px 0}.call span{flex:1 1 98px;font-size:14px}.call a.sms,.call button{padding-inline:13px}
 #n2{min-height:84px}#eago,#pkgo{width:100%;font-size:17px;justify-content:center;margin-top:12px;min-height:50px}
 #tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin:14px 0 4px}#tabs button{padding:6px 4px;line-height:1.25;font-weight:700}#tabs button[aria-selected=true]{background:var(--dark);border-color:var(--dark);color:#fff}
-.way{display:grid;gap:2px;margin:6px 0}
+.go2{display:grid;gap:10px;margin-top:16px}.go2 button{min-height:54px;font-size:17px}
 #pk{font-size:14px;min-height:170px}
 a.sms{display:inline-flex;align-items:center;min-height:44px;background:var(--dark);color:#fff;text-decoration:none;font-weight:700;border-radius:8px;padding:8px 16px}a.sms.used{background:#17742f}
 .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}.bad{color:#b01212;font-weight:700}
@@ -179,7 +202,7 @@ a.sms{display:inline-flex;align-items:center;min-height:44px;background:var(--da
 
 <script type="module">
 {
-let B=null;try{B=await import("./backend.js?v=1216e")}catch(e){console.error(e)}
+let B=null;try{B=await import("./backend.js?v=1217a")}catch(e){console.error(e)}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TL={student:'학생',parent:'부모님',teacher:'담임'};
@@ -201,7 +224,12 @@ const periodsOf=()=>{const l=[...S.settings.periods];for(const s of day.sessions
 const classList=()=>[...new Set(S.students.map(s=>s.cls))];
 const session=c=>day.sessions.find(s=>s.periodId===period&&s.cls===c);
 /* cls: ''=전체, '1'=1학년, '2'=2학년. 기록은 전과 같이 반마다 따로 저장됩니다. */
-const GRADES=['','1','2'];
+const GRADES=['1','2',''];
+/* 교실 모양. 숫자는 좌석번호, f는 자율석, 빈 글자는 빈칸, |는 통로. 학생 이름은 여기에 적지 않고 저장소에서 불러옵니다. */
+const col=(a,b,c,d,s)=>Array.from({length:8},(_,r)=>[a+r*s,'f',b+r*s,'|',c+r*s,'f',d+r*s]);
+const ROOMS={1:{room:'국어교과실',rows:col(32,24,16,8,-1),label:'bottom'},2:{room:'영어교과실',rows:col(25,17,9,1,1),label:'top',last:['f','','f','','f','','f','',33]}};
+const seatMax=g=>Math.max(...[...ROOMS[g].rows.flat(),...(ROOMS[g].last||[])].filter(Number.isInteger));
+const seatsOf=g=>{const o=S.settings.seats?.[g]||{},m={};for(const[n,id]of Object.entries(o)){const s=S.students.find(x=>x.id===id);if(s)m[n]=s}return m};
 const inView=c=>!cls||c.startsWith(cls+'-');
 const shown=()=>S.students.filter(s=>inView(s.cls));
 const viewClasses=()=>classList().filter(inView);
@@ -223,16 +251,34 @@ function render(){
   $('classes').innerHTML=GRADES.map(g=>`<button data-c="${g}" aria-pressed="${g===cls}">${g?g+'학년':'전체'}${doneAll(period,classList().filter(c=>!g||c.startsWith(g+'-')))?' ✓':''}</button>`).join('');
   const list=shown(),out=list.filter(isOut),vc=vcs,open=vc.filter(c=>!session(c)),fin=vc.length&&!open.length;
   $('tally').innerHTML=list.length?`<span class="y">출석 <b>${list.length-out.length}</b></span><span class="n">미출석 <b>${out.length}</b></span><span class="sub">전체 ${list.length}명</span>`:'';
-  $('hint').textContent=!list.length?'':fin?'입력 완료. 이름을 누르면 정정합니다. 노란 점은 알림을 처리한 학생입니다.':'없는 학생을 누르면 빨강(미출석), 다시 누르면 초록(출석)입니다.';
-  $('notes').innerHTML=list.length?list.map(s=>{const o=isOut(s),m=o&&sentOf(s.id).some(x=>x.kind==='미출석');
-    return `<button class="note${o?' no':''}${m?' told':''}" style="--n:${Math.max(3,[...s.name].length)}" data-s="${esc(s.id)}" aria-pressed="${o}" title="${esc(s.id+' '+s.name)}" aria-label="${esc(s.id+' '+s.name+' '+(o?'미출석':'출석')+(m?' 알림 처리됨':''))}"><i>${o?'✕ ':''}${esc(s.id)}</i><strong>${esc(s.name)}</strong></button>`}).join('')
+  $('hint').textContent=!list.length?'':fin?'확정되었습니다. 이름을 누르면 정정합니다. 노란 점은 알림을 처리한 학생입니다.':'없는 학생을 모두 누른 뒤 아래 확정을 눌러 주세요. 다시 누르면 출석으로 돌아옵니다.';
+  const noteOf=(s,seat)=>{const o=isOut(s),m=o&&sentOf(s.id).some(x=>x.kind==='미출석');
+    return `<button class="note${o?' no':''}${m?' told':''}" style="--n:${Math.max(3,[...s.name].length)}" data-s="${esc(s.id)}" aria-pressed="${o}" title="${esc(s.id+' '+s.name)}" aria-label="${esc((seat?seat+'번 좌석 ':'')+s.id+' '+s.name+' '+(o?'미출석':'출석')+(m?' 알림 처리됨':''))}">${seat?`<u>${seat}</u><strong>${esc(s.name)}</strong><i>${o?'✕ ':''}${/^\d{5}$/.test(s.id)?`${+s.id.slice(1,3)}반 ${+s.id.slice(3)}번`:esc(s.id)}</i>`:`<i>${o?'✕ ':''}${esc(s.id)}</i><strong>${esc(s.name)}</strong>`}</button>`};
+  const maps=(cls?[cls]:['1','2']).map(g=>[g,seatsOf(g)]).filter(([,m])=>Object.keys(m).length),mapOn=maps.length>0;
+  $('map').hidden=!mapOn;$('map').classList.toggle('two',maps.length>1);$('map').innerHTML=maps.map(([g,m])=>`<div class="room">${seatMap(g,m,noteOf)}</div>`).join('');
+  const onMap=new Set(maps.flatMap(([,m])=>Object.values(m).map(s=>s.id))),rest=mapOn?list.filter(s=>!onMap.has(s.id)):list;
+  $('notes').innerHTML=mapOn&&!rest.length?'':rest.length?(mapOn?`<p id="rest" style="grid-column:1/-1">좌석이 없는 학생 ${rest.length}명</p>`:'')+rest.map(s=>noteOf(s)).join('')
     :cls&&S.students.length?`<div class="empty"><h2>등록된 ${cls}학년 학생이 없습니다</h2></div>`:'<div class="empty"><h2>등록된 학생이 없습니다</h2><p style="margin:8px 0 16px">학생을 등록하면 이곳에 이름 쪽지가 나타납니다.</p><button class="main" data-go="students">학생 등록하기</button></div>';
   $('bar').hidden=!list.length;
   const rs=vc.map(session).filter(Boolean),r=rs.sort((a,b)=>a.at<b.at?1:-1)[0],ed=rs.map(x=>x.edited||'').sort().pop();
   $('state').textContent=fin?`${r.by.split('@')[0]} 입력 ${r.at.slice(11,16)}${ed?' · 정정 '+ed.slice(5,16):''}`:`${clsName(cls)||'전체'} · ${ps.find(p=>p.id===period).name}${rs.length?` · ${vc.length}개 반 중 ${rs.length}개 완료`:''}`;
-  $('done').hidden=fin;$('done').textContent=`출결 입력 완료${out.filter(s=>!session(s.cls)).length?` (미출석 ${out.filter(s=>!session(s.cls)).length}명)`:''}`;
+  $('done').hidden=fin;const pend=out.filter(s=>!session(s.cls)).length;$('done').textContent=pend?`미출석 ${pend}명 확정`:'전원 출석 확정';
   $('again').hidden=!list.some(s=>session(s.cls)&&isOut(s));
-  fit(list.length);
+  const pb=$('periods').querySelector('[aria-pressed=true]');if(pb&&period!==lastP){lastP=period;$('periods').scrollLeft=pb.offsetLeft-$('periods').offsetLeft-40}
+  layout();
+}
+let lastP='';
+function seatMap(g,seated,noteOf){const r=ROOMS[g];
+  const cell=c=>c==='|'?'<i></i>':c===''?'<div class="gapseat"></div>':c==='f'?'<div class="free"><span>자율석</span></div>':seated[c]?noteOf(seated[c],c):`<div class="free"><span>(${c})<br>자율석</span></div>`;
+  const label='<div class="sg sl"><span>복도</span><i></i><i></i><i></i><span><b style="font-weight:400"><em>자기주도<br></em>감독<em>교사</em></b></span><i></i><span>창문</span></div>',grid=`<div class="sg">${r.rows.flat().map(cell).join('')}</div>`;
+  return `<div class="stop"><span>${g}학년<em> 자기주도학습 좌석</em></span><span>${r.room}</span></div>`+(r.label==='top'?label+grid:grid+label)+(r.last?`<div class="sg sb">${r.last.map(cell).join('')}</div>`:'')}
+function layout(){
+  const map=$('map');$('check').classList.toggle('seats',!map.hidden);if(map.hidden)return fit(shown().length);
+  const bar=$('bar').offsetHeight,H=innerHeight-(map.getBoundingClientRect().top+scrollY)-bar-12,n=map.querySelector('.sb')?9:8;
+  $('check').style.paddingBottom=bar+10+'px';
+  const rh=Math.max(38,Math.min(72,Math.floor((H-28-40-(n-1)*4-(n===9?4:0))/n)));map.style.setProperty('--rh',rh+'px');const two=map.classList.contains('two'),w=map.clientWidth/(two?2:1);map.classList.toggle('low',w<560);map.classList.toggle('mini',two&&w<420);
+  const el=$('notes'),cols=Math.max(4,Math.floor(el.clientWidth/84));
+  for(const[k,v]of[['--cols',cols],['--h','44px'],['--fs','15px'],['--ids','11px']])el.style.setProperty(k,v);
 }
 /* 남은 화면 높이에 모두 들어가는 가장 큰 쪽지 크기를 고릅니다. 글자를 읽을 수 있는 최소 크기까지만 줄입니다. */
 function fit(n){
@@ -245,13 +291,13 @@ function fit(n){
   el.style.setProperty('--cols',cols);el.style.setProperty('--h',h+'px');
   el.style.setProperty('--fs',Math.min(19,Math.max(12,(real-4)/3.15),h*.48)+'px');el.style.setProperty('--ids',Math.max(9,Math.min(13,h*.27))+'px');
 }
-let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(S)fit(shown().length)},120)});
-document.fonts?.ready.then(()=>{if(S)fit(shown().length)});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(S)layout()},120)});
+document.fonts?.ready.then(()=>{if(S)layout()});
 $('periods').onclick=e=>{const b=e.target.closest('[data-p]');if(b&&!busy){period=b.dataset.p;loadDraft();render()}};
 $('classes').onclick=e=>{const b=e.target.closest('[data-c]');if(b&&!busy){cls=b.dataset.c;mem.set('cls',cls);render()}};
 const openDay=async d=>{const n=++dayReq,r=await call('day',{date:d});if(n===dayReq){day=r;loadDraft()}};
 $('reload').onclick=e=>work(e.target,async()=>{const b=await call('boot');S=b;await openDay(S.today);toast('최신 내용을 불러왔습니다.')});
-$('notes').onclick=e=>{
+$('map').onclick=$('notes').onclick=e=>{
   const g=e.target.closest('[data-go]');if(g)return view(g.dataset.go);
   const b=e.target.closest('[data-s]');if(!b||busy)return;
   const s=S.students.find(x=>x.id===b.dataset.s);
@@ -269,25 +315,22 @@ const picks=(name,on)=>Object.keys(TL).map(t=>`<label class="check"><input type=
 const picked=n=>[...document.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value);
 const WAYS={ealimi:'이알리미',pickle:'피클로 전화하기'};
 let way=WAYS[mem.get('way')]?mem.get('way'):'ealimi';
-const ways=()=>`<p style="font-weight:500;margin-top:8px">보내는 방법</p><div class="way">${Object.entries(WAYS).map(([k,v])=>`<label class="check"><input type="radio" name="way" value="${k}" ${k===way?'checked':''}>${v}</label>`).join('')}</div><p style="font-weight:500">받을 사람</p>`;
+const wayBtns=()=>`<div class="go2">${Object.entries(WAYS).map(([k,v])=>`<button class="${k==='pickle'?'red':'main'}" data-go2="${k}">${k==='ealimi'?'이알리미로 보내기':v}</button>`).join('')}</div>`;
 const setWay=v=>{if(WAYS[v]){way=v;mem.set('way',v)}};
-$('dlgin').addEventListener('change',e=>{if(e.target.name==='way')setWay(e.target.value)});
 const pname=()=>periodsOf().find(p=>p.id===period).name;
 
 $('done').onclick=()=>{
   const classes=viewClasses().filter(c=>!session(c)),out=shown().filter(s=>!session(s.cls)&&draft.has(s.id));
-  open(`<h2>${esc(clsName(cls)||'전체')} ${esc(pname())} 출결을 완료할까요?</h2>${day.date!==S.today?`<p class="bad">${day.date} 지난 날짜의 출결입니다.</p>`:''}
-   ${out.length?`<p style="margin-top:8px">미출석 ${out.length}명</p><div class="names">${out.map(s=>`<span>${esc(s.name)}</span>`).join('')}</div>
-   <label class="check"><input type="checkbox" id="do" checked>미출석 알림 보내기</label>${ways()}<div>${picks('tg',S.settings.targets)}</div>
-   <p class="sub">완료하면 고른 방법의 보내기 화면이 나옵니다.</p>`:'<p style="margin-top:8px">모두 출석입니다. 보낼 알림은 없습니다.</p>'}
-   <div class="foot"><button data-x>돌아가기</button><button class="red" id="go">완료</button></div>`);
+  open(`<h2>${esc(clsName(cls)||'전체')} ${esc(pname())} ${out.length?`미출석 ${out.length}명을 확정할까요?`:'전원 출석으로 확정할까요?'}</h2>
+   ${out.length?`<div class="names">${out.map(s=>`<span>${esc(s.id)} ${esc(s.name)}</span>`).join('')}</div><p class="sub">확정한 다음 이알리미나 피클 전화를 고릅니다. 아직 연락은 가지 않습니다.</p>`:''}
+   <div class="foot"><button data-x>더 체크하기</button><button class="red" id="go">확정</button></div>`);
   $('go').onclick=e=>work(e.target,async()=>{
-    const targets=out.length&&$('do').checked?picked('tg'):[];
     let r;
-    try{r=await call('complete',{date:day.date,periodId:period,classes,absent:out.map(s=>s.id),targets})}
+    try{r=await call('complete',{date:day.date,periodId:period,classes,absent:out.map(s=>s.id),targets:[]})}
     catch(err){try{day=await call('day',{date:day.date})}catch(_){}dlg.close();throw err}
     day=r.day;for(const s of S.students)if(classes.includes(s.cls))draft.delete(s.id);saveDraft();
-    after(r.messages,targets.length,r.skipped.length?`${r.skipped.map(clsName).join(', ')}은 다른 선생님이 먼저 완료해 그 기록을 유지했습니다.`:'');
+    const note=r.skipped.length?`${r.skipped.map(clsName).join(', ')}은 다른 선생님이 먼저 확정해 그 기록을 유지했습니다.`:'',now=out.filter(isOut);
+    if(now.length)notify(now,note);else{dlg.close();toast(note||'확정했습니다.')}
   });
 };
 function askFix(s){
@@ -303,13 +346,18 @@ function askFix(s){
     day=r.day;after(r.messages,notify&&targets.length,r.changed?'':'이미 같은 내용으로 정정되어 있습니다.');
   });
 }
-$('again').onclick=()=>{
-  const out=shown().filter(s=>session(s.cls)&&isOut(s)),isSent=s=>sentOf(s.id).some(x=>x.kind==='미출석');
-  open(`<h2>미출석자에게 알림 보내기</h2><p class="sub">이미 처리한 학생은 선택이 해제되어 있습니다.</p><div style="margin:10px 0">${out.map(s=>`<label class="check"><input type="checkbox" name="who" value="${esc(s.id)}" ${isSent(s)?'':'checked'}>${esc(s.name)}</label>`).join('')}</div>
-   ${ways()}<div>${picks('tg',S.settings.targets)}</div><div class="foot"><button data-x>닫기</button><button class="red" id="go">알림 준비하기</button></div>`);
-  $('go').onclick=e=>{const ids=picked('who'),targets=picked('tg');if(!ids.length||!targets.length)return toast('학생과 받을 사람을 선택해 주세요.');
-    work(e.target,async()=>{const r=await call('send',{date:day.date,periodId:period,ids,targets});day=r.day;after(r.messages,1,'')})};
-};
+/* 확정 뒤 화면: 연락할 학생과 받을 사람을 고르고 이알리미나 피클을 누릅니다. */
+function notify(out,note){
+  const isSent=s=>sentOf(s.id).some(x=>x.kind==='미출석'),some=out.some(isSent);
+  open(`<h2>미출석 ${out.length}명, 어떻게 연락할까요?</h2><p class="sub">${esc(note||'출결은 확정되었습니다.')}${some?' 이미 연락한 학생은 선택이 해제되어 있습니다.':''}</p>
+   <p style="font-weight:500;margin-top:12px">연락할 학생</p><div>${out.map(s=>`<label class="check"><input type="checkbox" name="who" value="${esc(s.id)}" ${isSent(s)?'':'checked'}>${esc(s.name)}</label>`).join('')}</div>
+   <p style="font-weight:500;margin-top:8px">받을 사람</p><div>${picks('tg',S.settings.targets)}</div>${wayBtns()}
+   <div class="foot"><button data-x>나중에 하기</button></div>`);
+  const at={date:day.date,periodId:period};
+  $('dlgin').querySelectorAll('[data-go2]').forEach(b=>b.onclick=()=>{const ids=picked('who'),targets=picked('tg');if(!ids.length||!targets.length)return toast('연락할 학생과 받을 사람을 선택해 주세요.');
+    setWay(b.dataset.go2);work(b,async()=>{const r=await call('send',{...at,ids,targets});day=r.day;after(r.messages,1,'')})});
+}
+$('again').onclick=()=>notify(shown().filter(s=>session(s.cls)&&isOut(s)),'');
 const android=/Android/.test(navigator.userAgent);
 const PKSTORE=android?'https://play.google.com/store/apps/details?id=com.pickle.client':'https://apps.apple.com/kr/app/id6795790129';
 /* pickle.com 의 앱 연결 주소(/u/). 휴대폰에서는 홈페이지 대신 피클 앱이 열립니다. PC에는 열 앱이 없습니다. */
@@ -318,8 +366,8 @@ const whoName=t=>({student:'학생 본인',parent:'학부모님',teacher:'담임
 /* 피클이 소리 내어 읽을 말. n: 이번에 알릴 학생 학번들 */
 const say=(x,when,n=x.ids)=>{
   const sch=S.settings.callSchool,l=n.map(i=>S.students.find(s=>s.id===i)).filter(Boolean),nm=l[0]?.name||'';
-  if(x.target==='student')return `${sch}에서 연락드립니다. ${nm} 학생, ${when} 출석이 확인되지 않았습니다. 어서 등교하여 성실히 공부합시다.`;
-  if(x.target==='parent')return `${sch}에서 연락드립니다. ${nm} 학생 학부모님이시지요? ${when} ${nm} 학생의 출석이 확인되지 않았습니다. 확인 부탁드립니다.`;
+  if(x.target==='student')return `${sch}에서 연락드립니다. ${nm} 학생, ${when} 출석이 확인되지 않았습니다. 담임선생님께 연락 부탁드립니다.`;
+  if(x.target==='parent')return `${sch}에서 연락드립니다. ${nm} 학생 학부모님이시지요? ${when} ${nm} 학생의 출석이 확인되지 않았습니다. 담임선생님께 연락 부탁드립니다.`;
   const c=[...new Set(l.map(s=>s.cls))],k=c.length===1&&/^\d-\d+$/.test(c[0])?clsName(c[0])+' ':'';
   return `${sch} 출결 안내입니다. ${when} ${k}${l.slice(0,15).map(s=>s.name).join(', ')} 학생${l.length>15?` 외 ${l.length-15}명`:''}의 출석이 확인되지 않았습니다. 확인 부탁드립니다.`};
 /* 전화 한 통씩의 목록. 담임 번호가 같은 학생들은 한 통으로 묶습니다. */
@@ -366,7 +414,7 @@ function after(m,want,note,at0){
   function pkAuto(){const n=todo().length,wait=calls.some(x=>['pending','running',''].includes(stateOf(x)?.status));
     return `<p>버튼을 누르면 피클에게 전화를 맡깁니다. 피클이 30분마다 확인해 전화를 겁니다.</p>
      <button class="red" id="pksend" style="width:100%;min-height:52px;margin-top:10px" ${n?'':'disabled'}>${n?`피클로 전화하기 (${n}통)`:wait?'피클에게 맡겼습니다':'모두 통화했습니다'}</button>
-     <p class="sub" style="margin-top:8px">${[...new Set(calls.map(x=>`${whoName(x.target)}께`.replace('본인께','본인에게')+` 전할 말: "${say(x,m.notice.when,need(x).length?need(x):x.ids)}"`))].map(esc).join('<br>')}</p>
+     <details style="margin-top:12px"><summary>전할 말 보기</summary><p class="sub">${[...new Set(calls.map(x=>`${whoName(x.target)}께`.replace('본인께','본인에게')+` 전할 말: "${say(x,m.notice.when,need(x).length?need(x):x.ids)}"`))].map(esc).join('<br><br>')}</p></details>
      <div style="margin-top:8px">${calls.map(x=>{const s=stateOf(x);return callRow(x,s?`<span class="${s.status==='failed'||s.status==='missing'?'bad':'sub'}">${esc(ST[s.status]||s.status||'결과 확인 중')}${s.reply?': '+esc(s.reply):''}</span>`:'')}).join('')}</div>${miss}
      <div class="row" style="margin-top:8px">${calls.some(x=>jobsOf(x).length)?'<button id="pkcheck">결과 새로고침</button>':''}${PKAPP?`<a class="sms" style="background:#fff;color:inherit;border:1px solid var(--line)" href="${esc(PKAPP)}">피클 앱 열기</a>`:''}</div>
      <p class="sub" style="margin-top:8px">급하면 피클에게 "작업함 지금 확인해 줘"라고 말하세요. 부탁한 뒤 2시간이 지나면 걸지 않습니다.</p>`}
@@ -450,9 +498,9 @@ $('clist').onclick=e=>{
   const x=careList[(c||t).dataset[c?'ct':'memo']],s=S.students.find(y=>y.id===x.id);
   if(t){open(`<h2>${esc(s.name)} 상담 메모</h2><label class="f">내용<textarea id="mt" maxlength="300" placeholder="예: 학부모와 통화, 내일 등교 예정"></textarea></label><p class="sub">이 앱을 쓰는 선생님 모두에게 보입니다. 병명처럼 민감한 내용은 적지 마세요.</p><div class="foot"><button data-x>취소</button><button class="main" id="go">저장</button></div>`);
     $('go').onclick=e=>work(e.target,async()=>{const n=await call('careNote',{id:s.id,text:$('mt').value});(careData.notes[s.id]||=[]).unshift(n);renderCare();dlg.close();toast('메모를 저장했습니다.')});return}
-  open(`<h2>${esc(s.name)} 학생 연락하기</h2>${ways()}<div>${picks('tg',S.settings.targets)}</div><div class="foot"><button data-x>취소</button><button class="red" id="go">다음</button></div>`);
-  $('go').onclick=e=>{const targets=picked('tg');if(!targets.length)return toast('받을 사람을 선택해 주세요.');
-    work(e.target,async()=>{if(day.date!==S.today)await openDay(S.today);const m=await call('careMessage',{id:s.id,from:x.days[0].date,to:x.days[x.days.length-1].date,count:x.days.length,targets});after(m,1,`${x.days.length}일 연속 미출석`,{date:S.today,periodId:'care'})})};
+  open(`<h2>${esc(s.name)} 학생 연락하기</h2><p style="font-weight:500;margin-top:10px">받을 사람</p><div>${picks('tg',S.settings.targets)}</div>${wayBtns()}<div class="foot"><button data-x>취소</button></div>`);
+  $('dlgin').querySelectorAll('[data-go2]').forEach(b=>b.onclick=()=>{const targets=picked('tg');if(!targets.length)return toast('받을 사람을 선택해 주세요.');
+    setWay(b.dataset.go2);work(b,async()=>{if(day.date!==S.today)await openDay(S.today);const m=await call('careMessage',{id:s.id,from:x.days[0].date,to:x.days[x.days.length-1].date,count:x.days.length,targets});after(m,1,`${x.days.length}일 연속 미출석`,{date:S.today,periodId:'care'})})});
 };
 
 /* ---------- 학생 ---------- */
@@ -491,6 +539,33 @@ $('bulkgo').onclick=e=>work(e.target,async()=>{
   const list=$('bulk').value.split(/\r?\n/).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(r=>r.some(Boolean)&&!/학번/.test(r[0])).map(r=>Object.fromEntries(F.map((k,i)=>[k,r[i]||''])));
   const r=await call('saveStudents',{list});S.students=r.students;$('bulk').value='';people();toast(`새로 등록 ${r.added}명, 수정 ${r.updated}명`)});
 
+/* ---------- 좌석 배치 ---------- */
+let sg='1';
+const seatFill=()=>{$('seatbox').hidden=!S.admin;document.querySelectorAll('[data-sg]').forEach(b=>{const on=b.dataset.sg===sg;b.setAttribute('aria-pressed',on);b.className=on?'main':''});
+  $('seattext').value='좌석번호\t학번\t이름\n'+Object.entries(seatsOf(sg)).sort((a,b)=>a[0]-b[0]).map(([n,s])=>[n,s.id,s.name].join('\t')).join('\n')};
+$('seatbox').addEventListener('click',e=>{const b=e.target.closest('[data-sg]');if(b){sg=b.dataset.sg;seatFill()}});
+function readSeats(text,g){
+  const rows=text.split(/\r?\n/).map(l=>l.split(l.includes('\t')?'\t':l.includes(',')?',':/\s+/).map(x=>x.trim())).filter(r=>r.some(Boolean)),hi=rows.findIndex(r=>r.some(x=>/^좌석/.test(x)));
+  if(hi<0)throw new Error('제목 줄(좌석번호, 반, 번호, 이름)도 함께 붙여넣어 주세요.');
+  const h=rows[hi],at=re=>h.findIndex(x=>re.test(x)),cs=at(/^좌석/),ci=at(/^학번/),cc=at(/^반$/),cn=at(/^번호$/),nm=at(/^(이름|성명)$/);
+  if(nm<0||(ci<0&&(cc<0||cn<0)))throw new Error('제목에 이름과 학번(또는 반과 번호)이 있어야 합니다.');
+  const seats={},list=[],max=seatMax(g);
+  for(const r of rows.slice(hi+1)){const n=+r[cs],name=r[nm]||'';if(!name)continue;
+    const id=ci>=0?r[ci]:g+String(+r[cc]).padStart(2,'0')+String(+r[cn]).padStart(2,'0');
+    if(!Number.isInteger(n)||n<1||n>max)throw new Error(`${name}: 좌석번호는 1~${max}이어야 합니다.`);
+    if(!/^\d{5}$/.test(id)||id[0]!==g)throw new Error(`${name}: ${g}학년 학번이 아닙니다 (${id}).`);
+    if(seats[n])throw new Error(`${n}번 좌석이 두 번 있습니다.`);if(list.some(s=>s.id===id))throw new Error(`${name}: 같은 반·번호의 학생이 두 명입니다 (${id}).`);
+    seats[n]=id;list.push({id,name,phone:'',parent:'',teacher:''})}
+  if(!list.length)throw new Error('배치할 학생이 없습니다.');
+  return{seats,list}}
+$('seatgo').onclick=()=>{let r;try{r=readSeats($('seattext').value,sg)}catch(e){return toast(e.message,6000)}
+  const g=sg,fresh=r.list.filter(s=>!S.students.some(x=>x.id===s.id)),diff=r.list.map(s=>[s,S.students.find(x=>x.id===s.id)]).filter(([a,b])=>b&&a.name!==b.name);
+  open(`<h2>${g}학년 ${r.list.length}명의 좌석을 저장할까요?</h2><p class="sub">지금 ${g}학년 배치는 새 배치로 바뀝니다.</p>
+   ${fresh.length?`<p style="margin-top:10px">새로 등록할 학생 ${fresh.length}명 (전화번호는 따로 입력)</p><div class="names">${fresh.map(s=>`<span style="background:var(--dark)">${esc(s.id)} ${esc(s.name)}</span>`).join('')}</div>`:''}
+   ${diff.length?`<p class="bad" style="margin-top:10px">같은 학번인데 이름이 다릅니다. </p>${diff.map(([a,b])=>`<p>${esc(a.id)}: 등록 ${esc(b.name)} → 붙여넣은 이름 ${esc(a.name)}</p>`).join('')}<label class="check"><input type="checkbox" id="ren">붙여넣은 이름으로 바꾸기 (전화번호는 그대로)</label>`:''}
+   <div class="foot"><button data-x>취소</button><button class="main" id="go">저장</button></div>`);
+  $('go').onclick=e=>work(e.target,async()=>{const l=[...fresh,...($('ren')?.checked?diff.map(([a,b])=>({id:b.id,name:a.name,phone:b.phone,parent:b.parent,teacher:b.teacher})):[])];if(l.length)S.students=(await call('saveStudents',{list:l})).students;S.settings.seats=(await call('saveSeats',{grade:g,seats:r.seats})).seats;people();seatFill();dlg.close();toast(`${g}학년 좌석을 저장했습니다.`)})};
+
 /* ---------- 설정 ---------- */
 function plist(){$('plist').innerHTML=pers.map((p,i)=>`<div class="per"><input id="pn${i}" data-k="name" data-i="${i}" value="${esc(p.name)}" aria-label="교시 이름"><input id="pt${i}" type="time" data-k="start" data-i="${i}" value="${esc(p.start)}" aria-label="시작 시각"><button type="button" data-d="${i}">삭제</button></div>`).join('')}
 function fillSet(){const s=S.settings;pers=s.periods.map(p=>({...p}));plist();$('tg').innerHTML=picks('stg',s.targets);
@@ -507,7 +582,7 @@ $('setsave').onclick=e=>work(e.target,async()=>{
 async function view(v){if(busy)return;
   if(v==='check'&&day.date!==S.today){const p=period;try{await openDay(S.today)}catch(e){return toast(B.explain(e),6000)}if(S.settings.periods.some(x=>x.id===p))period=p;else period=S.settings.periods[0].id;loadDraft()}
   if(v==='past')setTimeout(()=>openPast(pastDate||shift(S.today,-1)));if(v==='care')setTimeout(()=>loadCare());
-  for(const k of['check','past','care','students','settings'])$(k).hidden=k!==v;document.querySelectorAll('#nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(v==='students')people();if(v==='settings')fillSet();if(v==='check')render();scrollTo(0,0)}
+  for(const k of['check','past','care','students','settings'])$(k).hidden=k!==v;document.querySelectorAll('#nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(v==='students'){people();seatFill()}if(v==='settings')fillSet();if(v==='check')render();scrollTo(0,0)}
 $('nav').onclick=e=>{const b=e.target.closest('[data-v]');if(b&&S)view(b.dataset.v)};
 $('csv').onclick=e=>work(e.target,async()=>{const from=$('c1').value,to=$('c2').value;if(!from||!to||from>to)throw new Error('시작일과 종료일을 확인해 주세요.');
   const r=await call('csv',{from,to});if(!r.count)return toast('그 기간에 입력된 출결이 없습니다.');
@@ -526,7 +601,7 @@ else B.watch(async u=>{
   gate('load');$('loading').textContent='불러오는 중입니다…';$('who').textContent=u.email;
   try{const b=await call('boot');if(B.auth.currentUser!==u)return;S=b;day=b.day;$('loading').hidden=true;$('nav').hidden=false;$('upw').value='';
     const past=b.settings.periods.filter(p=>p.start<=b.now);period=(past.length?past[past.length-1]:b.settings.periods[0]).id;
-    const c=mem.get('cls');cls=GRADES.includes(c)?c:'';$('c2').value=b.today;$('c1').value=b.today.slice(0,8)+'01';loadDraft();busy=false;view('check')}
+    const c=mem.get('cls');cls=GRADES.includes(c)?c:'1';$('c2').value=b.today;$('c1').value=b.today.slice(0,8)+'01';loadDraft();busy=false;view('check')}
   catch(e){$('loading').textContent='불러오지 못했습니다. '+B.explain(e)}});
 }
 </script>
